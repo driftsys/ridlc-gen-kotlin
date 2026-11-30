@@ -1,7 +1,6 @@
 package ridl.rt.conformance
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.assertThrows
 import ridl.rt.contract.InterfaceNo
 import ridl.rt.port.Attached
@@ -64,7 +63,9 @@ public class RaiseAtContract<R>(factory: Factory<R>) : Contract<R>(factory)
         val (rt, _) = subscribed()
         val stamp = later(rt.now(), 1)
         assertEquals(RaiseError.InvalidStamp, assertThrows<RaiseError> { rt.raiseAt(IFACE, ORD, bytes(1), null, stamp) })
-        assertTrue(drain(rt).isEmpty())
+        val now = rt.now()
+        rt.raiseAt(IFACE, ORD, bytes(2), null, now)
+        assertEquals(listOf(Envelope(now, 1uL)), drain(rt))
     }
 
     public fun `a stamp earlier than the previous is refused`() {

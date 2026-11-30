@@ -137,8 +137,10 @@ public interface SignalWriter : Attached {
     public fun touch(iface: InterfaceNo, ord: Ordinal)
 
     /**
-     * Publishes everything staged. It cannot fail: a caller learns that the
-     * runtime is gone from [WriteError.Detached] on a later stage call.
+     * Publishes everything staged. A caller learns that the runtime is gone
+     * from [WriteError.Detached] on a later stage call, not from this call.
+     * An exception thrown by a waker propagates after publication is complete,
+     * as a panic does in Rust's `Waker::wake`.
      */
     public fun commit()
 }
@@ -655,7 +657,8 @@ public interface SignalWake : SignalReader {
      * and wakes nothing. The commit removes the registration before invoking
      * the waker, so a consumer registers again before waiting. Registering the same
      * [Waker] object for the same interface adds nothing; any other
-     * registration adds a waker.
+     * registration adds a waker. An exception thrown by the waker propagates
+     * from [SignalWriter.commit] after publication is complete.
      */
     public fun wakeOnPublish(iface: InterfaceNo, waker: Waker)
 

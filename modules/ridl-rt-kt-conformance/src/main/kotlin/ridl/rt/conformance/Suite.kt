@@ -7,8 +7,9 @@
 // [Factory], the one thing a runtime writes to run them. A runtime runs the
 // whole suite from its own tests with [suite], and the tests of the
 // extensions it implements with [scannableSuite], [coherentSuite],
-// [wakeableSuite] and [streamsSuite], and, when it carries the trace context,
-// [traceSuite]. A runtime that overrides both claim-forget methods of
+// [wakeableSuite] and [streamsSuite]. It runs [signalWakeSuite], when it
+// implements `SignalWake`, and [traceSuite] when it carries the trace context.
+// A runtime that overrides both claim-forget methods of
 // `StreamHandler` also runs [claimForgetSuite]:
 //
 //     @TestFactory fun ports() = suite(MyFactory)

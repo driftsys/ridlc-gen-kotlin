@@ -24,7 +24,8 @@ from each local store's embedded catalog descriptor. Plain and coherent signal
 reads measure freshness against the store clock, using twice the period for a
 strict period and `max` for a range. Unpublished signals and signals without a
 staleness bound read as `Unbounded`. `FreshnessTest` ports the eleven cases in
-`crates/ridl-loopback/tests/freshness.rs`.
+`crates/ridl-loopback/tests/freshness.rs` and adds a Kotlin-only case that
+checks that a coherent read uses the same clock reading for all samples.
 
 Each event source drops expired occurrences from the front of its queue before
 reading or registering a waiter. An occurrence expires when the store clock
@@ -47,8 +48,10 @@ tests below.
 ridl 0.24.0 adds `SignalWake` to `ReaderHandle`, `Loopback` and `Attachment`.
 The store keeps one registration per task per interface. A commit removes the
 registrations for the interfaces it publishes and wakes them after releasing the
-store monitor. `SignalWakeTest` follows
-`crates/ridl-loopback/tests/signal_wake.rs` case for case.
+store monitor. `SignalWakeTest` ports
+`crates/ridl-loopback/tests/signal_wake.rs` and checks stored counts where Rust
+checks `Arc` counts. It adds a JVM-only throwing callback case and regression
+tests for payload checks and publication visibility.
 
 ridl 0.24.0 adds `EventRaiseAt` to `SinkHandle`, `Loopback` and `Attachment`.
 The store compares stamps before checking the size limit and records the last
@@ -144,9 +147,21 @@ subscribe and call but not publish, raise, serve or take a claim. The refusals
 are `NodeError` and `AttachError`, as in Rust. The conformance module's
 `NodeTest` is `crates/ridl-loopback/tests/node.rs`, case for case, over the
 identity fixture's descriptor, which the pinned `ridl` builds byte for byte as
-the Rust tests read it. `NodeInternalTest`, here, holds the tests of `node.rs`
-itself and `missing_embedded_catalog_is_refused`, whose descriptor no
-`ridl build` writes, over the value `verify` returns.
+the Rust tests read it. `NodeInternalTest`, here, ports cases from
+`crates/ridl-loopback/src/node.rs` and includes
+`missing_embedded_catalog_is_refused`, whose descriptor no `ridl build` writes,
+over the value `verify` returns. The following `src/node.rs` cases are not in
+`NodeInternalTest`:
+
+- `node_store_reports_freshness_from_the_embedded_timings` is not ported yet
+  (#222). The existing cases cover the timing modes separately, not strict,
+  untimed and range members together across two clock advances.
+- `a_catalog_used_only_on_another_machine_gets_no_store` is not ported yet
+  (#222). The timing fixtures use one machine and do not exercise exclusion of a
+  catalog that is used only on a different machine.
+- `a_node_store_drops_an_event_past_the_max_of_its_descriptor_timing` is not
+  ported here. The event lifetime PR (#221) ports it with event expiry support.
+
 `fixture_catalog_constants_match_descriptor` has no Kotlin case:
 `ridl-rt-kt-conformance` has no identity constants.
 
@@ -173,15 +188,16 @@ itself and `missing_embedded_catalog_is_refused`, whose descriptor no
   attachment's handles, which returns its handler's claims and wakes another
   serving handler, then releases the identity, so a waker woken by that close
   still sees it reserved. Unlike Rust drop, it also removes the attachment's
-  pending publish wake registrations before closing the other handles. A
-  registration of the same waker by another handle remains. A callback already
-  taken by a concurrent commit may run after `close()` returns. If a waker
-  throws during `close()`, the remaining steps still run and the identity is
-  still released; `close()` then throws the first exception. A second `close()`
-  does nothing. Every port access after `close()` throws
-  `IllegalStateException`, including a listener's otherwise inert operations.
-  Rust prevents access after drop through ownership; Kotlin checks it at
-  runtime. `Node` itself has no `close()` method.
+  pending publish wake registrations before closing the other handles.
+  `cancelPublishWake` throws after `close()`, so a consumer could not cancel a
+  registration otherwise. A registration of the same waker by another handle
+  remains. A callback already taken by a concurrent commit may run after
+  `close()` returns. If a waker throws during `close()`, the remaining steps
+  still run and the identity is still released; `close()` then throws the first
+  exception. A second `close()` does nothing. Every port access after `close()`
+  throws `IllegalStateException`, including a listener's otherwise inert
+  operations. Rust prevents access after drop through ownership; Kotlin checks
+  it at runtime. `Node` itself has no `close()` method.
 - **`NodeError` and `AttachError` extend `RuntimeException`**, not `RidlError`,
   whose constructor is internal to `ridl-rt-kt`. Like `RidlError`, they capture
   no stack trace.

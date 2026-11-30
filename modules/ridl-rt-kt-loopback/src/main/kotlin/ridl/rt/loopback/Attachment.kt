@@ -43,7 +43,7 @@ import java.nio.ByteBuffer
  * It presents the ports of the Rust attachment, over role handles of its own
  * on the catalog's store: no handle can be taken out of it. While open, a listener can
  * read, subscribe and call, but cannot publish, raise, serve or take a claim:
- * `set`, `invalidate`, `touch`, `raise` and `serve` throw `NotOwner`, its
+ * `set`, `invalidate`, `touch`, `raise`, `raiseAt` and `serve` throw `NotOwner`, its
  * `commit` does nothing and its `nextClaim` is always `null`.
  *
  * [close] cancels the attachment's pending publish wakes and closes its handles,

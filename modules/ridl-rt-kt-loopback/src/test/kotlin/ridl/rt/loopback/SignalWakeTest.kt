@@ -12,7 +12,11 @@ import ridl.rt.task.Waker
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
 
-/** `crates/ridl-loopback/tests/signal_wake.rs`, case for case. */
+/**
+ * Ports `crates/ridl-loopback/tests/signal_wake.rs`, checking stored counts
+ * where Rust checks `Arc` counts. Adds a JVM-only throwing callback case and
+ * regression tests for payload checks and publication visibility.
+ */
 class SignalWakeTest {
     private val iface = InterfaceNo(3u)
     private val otherIface = InterfaceNo(4u)
@@ -69,6 +73,10 @@ class SignalWakeTest {
         rt.set(otherIface, ord, bytes(1))
         rt.commit()
         assertEquals(0, task.wakes)
+
+        rt.set(iface, ord, bytes(2))
+        rt.commit()
+        assertEquals(1, task.wakes)
     }
 
     @Test
@@ -91,6 +99,52 @@ class SignalWakeTest {
         rt.touch(iface, ord)
         rt.commit()
         assertEquals(0, task.wakes)
+
+        rt.set(iface, ord, bytes(1))
+        rt.commit()
+        assertEquals(1, task.wakes)
+    }
+
+    @Test
+    fun `a failed payload check leaves the publish wake registered`() {
+        val rt = runtime()
+        val task = Count()
+        var fail = true
+        rt.checkWith(iface, ord) {
+            if (fail) {
+                fail = false
+                throw IllegalStateException("payload check failed")
+            }
+        }
+        rt.wakeOnPublish(iface, task)
+        rt.set(iface, ord, bytes(1))
+
+        assertThrows<IllegalStateException> { rt.commit() }
+        assertEquals(0, task.wakes)
+        rt.commit()
+        assertEquals(1, task.wakes)
+        rt.touch(iface, ord)
+        rt.commit()
+        assertEquals(1, task.wakes)
+    }
+
+    @Test
+    fun `the publish callback can read every signal from the commit`() {
+        val rt = runtime()
+        val second = Ordinal(2u)
+        val values = mutableListOf<Byte>()
+        rt.wakeOnPublish(iface, Waker {
+            val out = ByteBuffer.allocate(1)
+            for (ordinal in listOf(ord, second)) {
+                out.clear()
+                rt.read(iface, ordinal, out)
+                values.add(out.get(0))
+            }
+        })
+        rt.set(iface, ord, bytes(1))
+        rt.set(iface, second, bytes(2))
+        rt.commit()
+        assertEquals(listOf<Byte>(1, 2), values)
     }
 
     @Test
