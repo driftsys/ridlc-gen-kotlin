@@ -128,6 +128,20 @@ class EventLifetimeTest {
     }
 
     @Test
+    fun `an occurrence can expire before a short read is retried`() {
+        val rt = runtime()
+        rt.raise(iface, timed, bytes(1, 1, 1), null)
+        assertEquals(3, assertThrows<ReadError.Short> { rt.next(ByteBuffer.allocate(2)) }.needed)
+
+        rt.advance(Duration(100_001))
+        rt.raise(iface, timed, bytes(2), null)
+        val out = ByteBuffer.allocate(4)
+        assertEquals(2uL, rt.next(out)!!.envelope.seq)
+        assertEquals(2.toByte(), out.get(0))
+        assertNull(rt.next(out))
+    }
+
+    @Test
     fun `several expired occurrences in a row are all dropped`() {
         val rt = runtime()
         for (n in 1..3) rt.raise(iface, timed, bytes(n.toByte()), null)
