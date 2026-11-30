@@ -187,6 +187,10 @@ check compiled this module, `ridl-rt-kt-loopback`, `ridl-rt-kt-coroutines`,
   stack trace; its data-less variants are `data object`s. `Contract` and
   `Transport` extend `CallError`, so a `when` over a call error names its two
   arms or every variant of both.
+- **`RaiseError.InvalidStamp` breaks exhaustive Kotlin `when` expressions.** A
+  `when` over `RaiseError` that listed every previous variant without an `else`
+  must add a branch for `InvalidStamp` or an `else`. Rust's `RaiseError` is
+  `#[non_exhaustive]`, so callers already need a fallback arm.
 - **`Cause`, `Detection` and `Freshness` are sealed**, not `enum class`, because
   `Detected`, `InvalidValue` and `Stale` carry data as the Rust variants do.
   `Detection` is an error, so `Occurrence.payload` is a Kotlin `Result`.
