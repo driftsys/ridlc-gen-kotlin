@@ -1,7 +1,9 @@
 package ridl.rt.loopback
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import ridl.rt.contract.CatalogHash
 import ridl.rt.contract.CatalogRef
 import ridl.rt.contract.InterfaceNo
@@ -102,6 +104,29 @@ class SignalWakeTest {
         rt.commit()
         assertEquals(1, first.wakes)
         assertEquals(1, second.wakes)
+    }
+
+    @Test
+    fun `commit attempts every publish wake even when callbacks throw`() {
+        val rt = runtime()
+        val first = IllegalStateException("first wake failed")
+        val later = IllegalArgumentException("later wake failed")
+        val task = Count()
+        rt.wakeOnPublish(iface, Waker { throw first })
+        rt.wakeOnPublish(iface, Waker { throw later })
+        rt.wakeOnPublish(iface, task)
+        rt.set(iface, ord, bytes(1))
+
+        assertSame(first, assertThrows<IllegalStateException> { rt.commit() })
+        assertEquals(listOf(later), first.suppressed.toList())
+        assertEquals(1, task.wakes)
+        val published = ByteBuffer.allocate(1)
+        rt.read(iface, ord, published)
+        assertEquals(1.toByte(), published.get(0))
+
+        rt.set(iface, ord, bytes(2))
+        rt.commit()
+        assertEquals(1, task.wakes)
     }
 
     @Test

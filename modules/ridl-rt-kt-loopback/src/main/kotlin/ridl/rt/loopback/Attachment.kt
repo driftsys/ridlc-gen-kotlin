@@ -48,6 +48,8 @@ import java.nio.ByteBuffer
  *
  * [close] cancels the attachment's pending publish wakes and closes its handles,
  * which returns the claims its handler held and wakes another serving handler.
+ * A publish waker already taken by a concurrent commit may run after [close]
+ * returns.
  * It then releases the identity, so a replacement cannot overlap the ports.
  * A second close does nothing. Every port access after close throws [IllegalStateException].
  */

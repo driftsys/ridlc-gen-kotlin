@@ -119,6 +119,10 @@ itself and `missing_embedded_catalog_is_refused`, whose descriptor no
 
 ## Where the code departs from the Rust loopback
 
+- **Publish wake callbacks can throw.** A signal commit completes publication
+  before invoking callbacks. It attempts every callback, then rethrows the first
+  callback failure with later failures suppressed. A callback failure does not
+  roll back publication.
 - **Threading.** The Rust handles are `Send`, and the reader is also `Sync`,
   proved at compile time. Here every store access is under one monitor, so the
   reader handle is safe from any thread; the other five hold unsynchronized
@@ -136,13 +140,14 @@ itself and `missing_embedded_catalog_is_refused`, whose descriptor no
   serving handler, then releases the identity, so a waker woken by that close
   still sees it reserved. Unlike Rust drop, it also removes the attachment's
   pending publish wake registrations before closing the other handles. A
-  registration of the same waker by another handle remains. If a waker throws
-  during `close()`, the remaining steps still run and the identity is still
-  released; `close()` then throws the first exception. A second `close()` does
-  nothing. Every port access after `close()` throws `IllegalStateException`,
-  including a listener's otherwise inert operations. Rust prevents access after
-  drop through ownership; Kotlin checks it at runtime. `Node` itself has no
-  `close()` method.
+  registration of the same waker by another handle remains. A callback already
+  taken by a concurrent commit may run after `close()` returns. If a waker
+  throws during `close()`, the remaining steps still run and the identity is
+  still released; `close()` then throws the first exception. A second `close()`
+  does nothing. Every port access after `close()` throws
+  `IllegalStateException`, including a listener's otherwise inert operations.
+  Rust prevents access after drop through ownership; Kotlin checks it at
+  runtime. `Node` itself has no `close()` method.
 - **`NodeError` and `AttachError` extend `RuntimeException`**, not `RidlError`,
   whose constructor is internal to `ridl-rt-kt`. Like `RidlError`, they capture
   no stack trace.

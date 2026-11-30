@@ -205,7 +205,17 @@ public class WriterHandle internal constructor(
     }
 
     override fun commit() {
-        wake(store.wakeList { commit(staged, seqs, it) })
+        val wakers = store.wakeList { commit(staged, seqs, it) }
+        var failure: Throwable? = null
+        for (waker in wakers) {
+            try {
+                waker.wake()
+            } catch (e: Throwable) {
+                if (failure == null) failure = e
+                else if (failure !== e) failure.addSuppressed(e)
+            }
+        }
+        failure?.let { throw it }
     }
 
     /** Wakes every key at once: no role of this handle observes one. */
