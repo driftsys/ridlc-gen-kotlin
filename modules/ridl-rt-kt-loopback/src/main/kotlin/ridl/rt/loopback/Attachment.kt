@@ -46,10 +46,10 @@ import java.nio.ByteBuffer
  * `set`, `invalidate`, `touch`, `raise` and `serve` throw `NotOwner`, its
  * `commit` does nothing and its `nextClaim` is always `null`.
  *
- * [close] is the Rust drop: it closes the attachment's handles, which returns
- * the claims its handler held and wakes another serving handler, and only then
- * releases the identity, so a replacement cannot overlap the ports. A second
- * close does nothing. Every port access after close throws [IllegalStateException].
+ * [close] cancels the attachment's pending publish wakes and closes its handles,
+ * which returns the claims its handler held and wakes another serving handler.
+ * It then releases the identity, so a replacement cannot overlap the ports.
+ * A second close does nothing. Every port access after close throws [IllegalStateException].
  */
 public class Attachment internal constructor(
     ports: Handles,
@@ -81,7 +81,7 @@ public class Attachment internal constructor(
     override fun readCoherent(iface: InterfaceNo, ords: List<Ordinal>, out: ByteBuffer, samples: Array<RawSample?>): Int =
         ports.reader.readCoherent(iface, ords, out, samples)
 
-    override fun wakeOnPublish(iface: InterfaceNo, waker: Waker): Unit = ports.reader.wakeOnPublish(iface, waker)
+    override fun wakeOnPublish(iface: InterfaceNo, waker: Waker): Unit = ports.reader.wakeOnPublishForAttachment(iface, waker)
 
     override fun cancelPublishWake(iface: InterfaceNo, waker: Waker): Unit = ports.reader.cancelPublishWake(iface, waker)
 
@@ -164,6 +164,7 @@ public class Attachment internal constructor(
                 if (failure == null) failure = e
             }
         }
+        cleanup { ports.reader.closeAttachmentPublishWakes() }
         cleanup { ports.source.close() }
         cleanup { ports.caller.close() }
         cleanup { ports.handler.close() }

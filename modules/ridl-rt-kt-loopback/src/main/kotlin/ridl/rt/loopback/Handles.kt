@@ -120,6 +120,8 @@ public class ReaderHandle internal constructor(
     override val catalog: CatalogRef,
     override val encoding: Encoding,
 ) : Encoded, Clock, SignalReader, FixedReader, ScannableSignals, CoherentSignals, SignalWake, Wakeable {
+    private var attachmentPublishWakesClosed = false
+
     override fun now(): Timestamp = store.locked { now() }
 
     /** Wakes every key at once: no role of this handle observes one. */
@@ -149,6 +151,22 @@ public class ReaderHandle internal constructor(
     override fun wakeOnPublish(iface: InterfaceNo, waker: Waker): Unit = store.locked { wakeOnPublish(iface, waker) }
 
     override fun cancelPublishWake(iface: InterfaceNo, waker: Waker): Unit = store.locked { cancelPublishWake(iface, waker) }
+
+    internal fun wakeOnPublishForAttachment(iface: InterfaceNo, waker: Waker) {
+        store.locked {
+            check(!attachmentPublishWakesClosed) { "this Attachment was closed" }
+            wakeOnPublish(iface, waker, owner = this@ReaderHandle)
+        }
+    }
+
+    internal fun closeAttachmentPublishWakes() {
+        store.locked {
+            attachmentPublishWakesClosed = true
+            cancelOwnedPublishWakes(this@ReaderHandle)
+        }
+    }
+
+    internal fun publishWakeCount(iface: InterfaceNo): Int = store.locked { publishWakeCount(iface) }
 }
 
 /**

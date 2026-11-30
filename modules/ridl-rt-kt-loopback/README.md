@@ -119,10 +119,6 @@ itself and `missing_embedded_catalog_is_refused`, whose descriptor no
 
 ## Where the code departs from the Rust loopback
 
-- **Publish waker tests count wakes, not references.** Kotlin uses the same
-  `Waker` object where Rust clones a waker for the same task. The JVM does not
-  expose Rust's `Arc` reference counts, so the duplicate and cancellation tests
-  check which wakes occur.
 - **Threading.** The Rust handles are `Send`, and the reader is also `Sync`,
   proved at compile time. Here every store access is under one monitor, so the
   reader handle is safe from any thread; the other five hold unsynchronized
@@ -138,12 +134,15 @@ itself and `missing_embedded_catalog_is_refused`, whose descriptor no
 - **`Attachment` is `AutoCloseable`.** `close()` is the Rust drop: it closes the
   attachment's handles, which returns its handler's claims and wakes another
   serving handler, then releases the identity, so a waker woken by that close
-  still sees it reserved. If a waker throws during `close()`, the remaining
-  steps still run and the identity is still released; `close()` then throws the
-  first exception. A second `close()` does nothing. Every port access after
-  `close()` throws `IllegalStateException`, including a listener's otherwise
-  inert operations. Rust prevents access after drop through ownership; Kotlin
-  checks it at runtime. `Node` itself has no `close()` method.
+  still sees it reserved. Unlike Rust drop, it also removes the attachment's
+  pending publish wake registrations before closing the other handles. A
+  registration of the same waker by another handle remains. If a waker throws
+  during `close()`, the remaining steps still run and the identity is still
+  released; `close()` then throws the first exception. A second `close()` does
+  nothing. Every port access after `close()` throws `IllegalStateException`,
+  including a listener's otherwise inert operations. Rust prevents access after
+  drop through ownership; Kotlin checks it at runtime. `Node` itself has no
+  `close()` method.
 - **`NodeError` and `AttachError` extend `RuntimeException`**, not `RidlError`,
   whose constructor is internal to `ridl-rt-kt`. Like `RidlError`, they capture
   no stack trace.
