@@ -649,6 +649,7 @@ internal class Store(private val clock: ClockSource = ClockSource.Manual) {
      */
     fun send(caller: Int, kind: CallKind, key: Key, args: ByteArray, seq: ULong, trace: TraceContext?): Pair<Correlation, List<Waker>> {
         admit(key, kind.kind, args.size, SendError::TooLarge)
+        if (calls.size >= table.capacity) throw SendError.Busy
         val stamp = now()
         // No budget, so the reservation is not read.
         val c = table.insert(0u) ?: throw SendError.Busy

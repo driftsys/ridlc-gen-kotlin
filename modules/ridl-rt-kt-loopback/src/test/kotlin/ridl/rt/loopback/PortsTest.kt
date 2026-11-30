@@ -132,6 +132,7 @@ class PortsTest {
             assertEquals(failure, assertThrows<IllegalStateException> { rt.command(iface, ord, bytes(1), null) })
         }
         repeat(Loopback.SLOTS) { rt.command(iface, ord, bytes(1), null) }
+        failuresLeft = 1
         assertThrows<SendError.Busy> { rt.command(iface, ord, bytes(1), null) }
     }
 
