@@ -6,10 +6,10 @@ This module is the Kotlin spelling of `ridl-rt`: the vocabulary types, the port
 interfaces, the payload interface and the error types that generated code and a
 runtime agree on, and nothing that runs (docs/design.md §3). It is a JVM library
 with no dependency but the Kotlin standard library, in the packages
-`ridl.rt.contract`, `ridl.rt.encoding`, `ridl.rt.error`, `ridl.rt.payload`,
-`ridl.rt.port`, `ridl.rt.sample`, `ridl.rt.flatbuffers`, `ridl.rt.podbuf`,
-`ridl.rt.task` and `ridl.rt.trace`, one per `ridl_rt` module. The repository is
-licensed under the root [MIT License](../../LICENSE).
+`ridl.rt.attach`, `ridl.rt.contract`, `ridl.rt.encoding`, `ridl.rt.error`,
+`ridl.rt.payload`, `ridl.rt.port`, `ridl.rt.sample`, `ridl.rt.flatbuffers`,
+`ridl.rt.podbuf`, `ridl.rt.task` and `ridl.rt.trace`, one per `ridl_rt` module.
+The repository is licensed under the root [MIT License](../../LICENSE).
 
 ## Status
 
@@ -149,6 +149,15 @@ check compiled this module, `ridl-rt-kt-loopback`, `ridl-rt-kt-coroutines`,
 
 ## Where the code departs from Rust and docs/design.md
 
+- **Component attach types (ridl 0.24).** `PortSource<P>` takes a descriptor
+  object for `producer` rather than a Rust interface type parameter, and returns
+  `Result<P>` with a `Throwable` instead of a source-specific error type.
+  `CatalogUse.descriptor` is nullable because the plugin protocol does not
+  supply catalog descriptor bytes. `Component.CATALOGS` is an object property.
+  Kotlin cannot implement the same generic interface with multiple type
+  arguments, so `Provides` and `Requires` have no runtime types. The generated
+  component instead declares a separate bind method for each interface and
+  permitted role.
 - **The `debug` feature is an opt-in.** This departs from Rust, not from
   docs/design.md, which describes the opt-in. Kotlin has no compile-time
   features, so the four debug items are always in the class and `@DebugIdentity`
