@@ -461,9 +461,9 @@ internal class Store(private val clock: ClockSource = ClockSource.Manual) {
         // dropped before the generation advances, so a commit of only such
         // touches changes nothing at all.
         staged.entries.removeIf { (key, op) -> op is Staged.Touch && key !in signals }
-        for (iface in staged.keys.map { it.iface }.toSortedSet()) {
+        val touched = staged.keys.map { it.iface }.toSortedSet()
+        for (iface in touched) {
             generations[iface] = (generations[iface] ?: 0u) + 1u
-            publishWakers.remove(iface)?.mapTo(wake) { it.waker }
         }
         for ((key, op) in staged) {
             val seq = (seqs[key] ?: 0u) + 1u
@@ -480,6 +480,9 @@ internal class Store(private val clock: ClockSource = ClockSource.Manual) {
             signals[key] = SignalEntry(bytes, Envelope(stamp, seq), provenance, generations.getValue(key.iface))
         }
         staged.clear()
+        for (iface in touched) {
+            publishWakers.remove(iface)?.mapTo(wake) { it.waker }
+        }
     }
 
     fun wakeOnPublish(iface: InterfaceNo, waker: Waker, owner: ReaderHandle? = null) {

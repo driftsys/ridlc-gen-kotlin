@@ -58,7 +58,7 @@ class CallDeadlineTest {
         assertNull(command(null).callDeadline())
     }
 
-    /** ridl §9: under a range, the rate floor is `min` and the staleness bound `max`, on the timing and through the member. */
+    /** ridl §9: for range timing, `min` is the rate floor and `max` is the staleness bound. */
     @Test
     fun `the timing accessors read min and max`() {
         val timing = Timing(TimingMode.Range, Duration(5_000), Duration(10_000))
@@ -67,6 +67,14 @@ class CallDeadlineTest {
         val signal = member(Kind.Signal, timing)
         assertEquals(Duration(5_000), signal.rateFloor())
         assertEquals(Duration(10_000), signal.stalenessBound())
+    }
+
+    /** ridl §9.2: for strict periodic timing, the staleness bound is twice the period. */
+    @Test
+    fun `strict periodic timing doubles the staleness bound`() {
+        val timing = Timing(TimingMode.StrictPeriodic, Duration(10_000), Duration(10_000))
+        assertEquals(Duration(20_000), timing.stalenessBound())
+        assertEquals(Duration(20_000), member(Kind.Signal, timing).stalenessBound())
     }
 
     /** A member with no timing has neither bound. */
