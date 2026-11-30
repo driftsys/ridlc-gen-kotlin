@@ -635,21 +635,37 @@ internal class Store(private val clock: ClockSource = ClockSource.Manual) {
 
     /**
      * Stores a source's `Interest.Event` waker, or wakes it at once when an
-     * occurrence is already in the source's queue or the source is closed.
+     * live occurrence is already in the source's queue or the source is closed.
      * The interface of the key is not kept: the handle holds one `Event`
      * waker, and any occurrence queued for it wakes that waker.
      */
     fun waitEvent(id: Int, waker: Waker, wake: MutableList<Waker>) {
+        val now = now()
         val state = sources[id] ?: return run { wake += waker }
+        dropExpired(state, now)
         state.waiter = replace(state.waiter, waker, state.queue.isNotEmpty(), wake)
     }
 
     fun nextEvent(id: Int, out: ByteBuffer): RawOccurrence? {
+        val now = now()
         val state = sources[id] ?: return null
+        dropExpired(state, now)
         val front = state.queue.peekFirst() ?: return null
         copyInto(front.bytes, out)
         state.queue.removeFirst()
         return RawOccurrence(front.key.iface, front.key.ord, front.envelope, front.trace, front.bytes.size)
+    }
+
+    /** `ridl_loopback::store::drop_expired`: remove expired heads without changing their sequence numbers. */
+    private fun dropExpired(state: SourceState, now: Timestamp) {
+        while (true) {
+            val front = state.queue.peekFirst() ?: return
+            val max = timings[front.key]?.max ?: return
+            // Stamps cannot be later than now, so a negative difference means overflow.
+            val age = now.micros - front.envelope.stamp.micros
+            if ((if (age < 0) Long.MAX_VALUE else age) <= max.micros) return
+            state.queue.removeFirst()
+        }
     }
 
     // -- calls --------------------------------------------------------------

@@ -36,6 +36,7 @@ import ridl.rt.sample.Freshness
 import ridl.rt.sample.Provenance
 import ridl.rt.sample.Timestamp
 import ridl.rt.task.Waker
+import ridl.rt.trace.TraceContext
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -113,8 +114,23 @@ class PortsTest {
         assertEquals(Timestamp(1_000), rt.next(out(8))!!.envelope.stamp)
         micros = 1_100
         sink.raiseAt(iface, ord, bytes(2), null, Timestamp(1_100))
+        assertEquals(RaiseError.InvalidStamp, assertThrows<RaiseError> {
+            sink.raiseAt(iface, ord, bytes(3), null, Timestamp(1_101))
+        })
         assertEquals(Timestamp(1_100), rt.next(out(8))!!.envelope.stamp)
         assertThrows<IllegalStateException> { rt.advance(Duration(1)) }
+    }
+
+    @Test
+    fun `a call is stamped with the supplied clock`() {
+        val rt = Loopback.withClock(catalog(), ClockSource.Supplied(object : Clock {
+            override fun now() = Timestamp(5_000)
+        }))
+        rt.handler().use { handler ->
+            handler.serve(iface, listOf(ord))
+            rt.command(iface, ord, bytes(1), null)
+            assertEquals(Timestamp(5_000), handler.nextClaim(out(8))!!.envelope.stamp)
+        }
     }
 
     @Test
@@ -157,6 +173,10 @@ class PortsTest {
         first.raiseAt(iface, ord, bytes(1), null, Timestamp(500))
         assertEquals(
             RaiseError.InvalidStamp,
+            assertThrows<RaiseError> { second.raiseAt(iface, ord, bytes(1, 2), null, Timestamp(1_001)) },
+        )
+        assertEquals(
+            RaiseError.InvalidStamp,
             assertThrows<RaiseError> { second.raiseAt(iface, ord, bytes(1, 2), null, Timestamp(400)) },
         )
         assertEquals(
@@ -167,6 +187,18 @@ class PortsTest {
         assertEquals(Timestamp(500), rt.next(out(8))!!.envelope.stamp)
         assertEquals(Timestamp(600), rt.next(out(8))!!.envelope.stamp)
         assertNull(rt.next(out(8)))
+    }
+
+    @Test
+    fun `raise at on the sink handle carries the trace context`() {
+        val rt = runtime()
+        val trace = TraceContext(ByteArray(16) { 7 }, ByteArray(8) { 3 }, 1u)
+        rt.advance(Duration(1_000))
+        rt.subscribe(iface, listOf(ord))
+        rt.sink().raiseAt(iface, ord, bytes(1), trace, Timestamp(900))
+        val occurrence = rt.next(out(8))!!
+        assertEquals(Timestamp(900), occurrence.envelope.stamp)
+        assertEquals(trace, occurrence.trace)
     }
 
     @Test

@@ -26,6 +26,13 @@ strict period and `max` for a range. Unpublished signals and signals without a
 staleness bound read as `Unbounded`. `FreshnessTest` ports the eleven cases in
 `crates/ridl-loopback/tests/freshness.rs`.
 
+Each event source drops expired occurrences from the front of its queue before
+reading or registering a waiter. An occurrence expires when the store clock
+minus its envelope stamp is greater than the event member's `max`, even for a
+strict period. An event without timing or without a `max` does not expire. The
+next delivered sequence number can reveal the loss. `EventLifetimeTest` ports
+`crates/ridl-loopback/tests/event_lifetime.rs`.
+
 ## Status
 
 Stage K1c. The port contract tests any runtime can run are the suite of
@@ -162,8 +169,6 @@ itself and `missing_embedded_catalog_is_refused`, whose descriptor no
   needs the `@DebugIdentity` opt-in, makes a node that takes them.
   `Node.debugFromDescriptorWithClock` is the corresponding factory for a
   supplied clock source. A Boolean would not need the opt-in.
-- **Pending events do not expire.** Event timing is recorded, but the consumer
-  does not drop occurrences past their `max` (driftsys/ridlc-gen-kotlin#212).
 - **`Attachment` is `AutoCloseable`.** `close()` is the Rust drop: it closes the
   attachment's handles, which returns its handler's claims and wakes another
   serving handler, then releases the identity, so a waker woken by that close
