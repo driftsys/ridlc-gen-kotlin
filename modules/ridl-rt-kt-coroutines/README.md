@@ -122,8 +122,9 @@ A state polls the port on these rules:
   never reaches the scope the state polls in. A later subscriber, `value` or
   `read()` reads the port again.
 - **Emission.** A sample is emitted when its value, provenance, envelope or
-  staleness differs from the last one emitted; the age of a stale sample is not
-  compared. `values` is the values alone, emitted when the value changes.
+  freshness state differs from the last one emitted. Transitions between
+  unbounded, fresh and stale are emitted, but changes to a stale sample's age
+  are not. `values` is the values alone, emitted when the value changes.
 - **Cost.** A read copies the channel into one buffer the state keeps, and a
   publication already decoded, the same envelope, provenance and bytes, is not
   decoded again. The bytes are compared because an envelope alone does not name
