@@ -449,16 +449,16 @@ driftsys/ridl#754 replaces both, through the `Propagation` hook.
   which no ridl identifier does, so no member shadows a signal's extension
   property: `Clash`'s signals `port` and `events` read through the async client.
   Each state polls while it has a collector, until 3 s after the last one left,
-  at the signal's rate floor rounded up to the grid's 10 ms and capped at the
-  staleness bound; `every(period)` is a slower one, `value` the last sample
-  polled or a fresh read, `read()` a read of the port. A signal and its decode
-  share one file-private `sampled` helper with the blocking read, so a
-  publication the state has decoded is not decoded again. The runtime has no
-  wake-up for a signal change, so a state polls; a later version can wait on a
-  commit without changing its type. The blocking client keeps the single read. A
-  package with a signal therefore depends on `kotlinx-coroutines-core`, as one
-  with an event or a call already did. `serve(timeout)` takes no claim past its
-  timeout, and the async client's `nextEvent` takes occurrences one at a time.
+  at the signal's rate floor rounded up to the grid's 10 ms and capped at its
+  `max`; `every(period)` is a slower one, `value` the last sample polled or a
+  fresh read, `read()` a read of the port. A signal and its decode share one
+  file-private `sampled` helper with the blocking read, so a publication the
+  state has decoded is not decoded again. The runtime has no wake-up for a
+  signal change, so a state polls; a later version can wait on a commit without
+  changing its type. The blocking client keeps the single read. A package with a
+  signal therefore depends on `kotlinx-coroutines-core`, as one with an event or
+  a call already did. `serve(timeout)` takes no claim past its timeout, and the
+  async client's `nextEvent` takes occurrences one at a time.
 - **Each client registers its signals' checks** (driftsys/ridl#1237): the
   descriptor's `bindChecks` calls `SignalReader.checkWith` once per signal, with
   `ridl.rt.payload.check` over the signal's codec, as the Rust `Client::new`

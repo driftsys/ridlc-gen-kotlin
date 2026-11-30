@@ -58,7 +58,7 @@ class CallDeadlineTest {
         assertNull(command(null).callDeadline())
     }
 
-    /** ridl §9: the rate floor is `min` and the staleness bound `max`, on the timing and through the member. */
+    /** ridl §9: under a range, the rate floor is `min` and the staleness bound `max`, on the timing and through the member. */
     @Test
     fun `the timing accessors read min and max`() {
         val timing = Timing(TimingMode.Range, Duration(5_000), Duration(10_000))

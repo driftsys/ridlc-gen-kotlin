@@ -344,8 +344,9 @@ public data class Member(
      * default existed.
      *
      * The `max` is returned whatever the kind; on a `signal` it is the
-     * staleness bound and on an `event` the time to live (ridl §9), neither
-     * of which is a call deadline, so call it on a `command` or a `query`.
+     * staleness bound under a range and the period under a strict period, and
+     * on an `event` the time to live (ridl §9), none of which is a call
+     * deadline, so call it on a `command` or a `query`.
      */
     public fun callDeadline(): Duration? = timing?.max
 

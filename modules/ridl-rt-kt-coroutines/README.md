@@ -71,11 +71,12 @@ states in one `SignalStates`, one per signal and period. The runtime has no
 wake-up for a signal change, so a state polls the port, on these rules:
 
 - **The period** is `effectivePeriod(timing, desired, quantum)`: the signal's
-  rate floor rounded up to the 10 ms quantum and capped at its staleness bound
-  rounded down; with no floor, half the staleness bound; with neither, ridl's
-  default floor of 100 ms. `every(desired)` asks for another period, never
-  faster than that default one, and returns the state shared for that period; an
-  infinite one saturates at the longest period.
+  rate floor rounded up to the 10 ms quantum and capped at its `max` rounded
+  down, the period itself under a strict period, not the doubled staleness
+  bound; with no floor, half of `max`; with neither, ridl's default floor of 100
+  ms. `every(desired)` asks for another period, never faster than that default
+  one, and returns the state shared for that period; an infinite one saturates
+  at the longest period.
 - **The grid.** Every state polls at the multiples of its period from the epoch
   of one `PollGrid`, by default the process's `PollGrid.Default`, so states of
   compatible periods read in the same slot whenever each started, a poll is

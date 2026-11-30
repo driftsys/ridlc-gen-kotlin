@@ -118,9 +118,14 @@ class SignalStateTest {
     // -- the period ------------------------------------------------------------
 
     @Test
-    fun `the default period is the rate floor rounded up, capped at the staleness bound rounded down`() {
+    fun `the default period is the rate floor rounded up, capped at max rounded down`() {
         val q = 10.milliseconds
         assertEquals(100.milliseconds, effectivePeriod(Timing(TimingMode.StrictPeriodic, RidlDuration(100_000), RidlDuration(100_000)), null, q))
+        assertEquals(
+            10.milliseconds,
+            effectivePeriod(Timing(TimingMode.StrictPeriodic, RidlDuration(15_000), RidlDuration(15_000)), null, q),
+            "a strict period caps at the period, not at its doubled staleness bound",
+        )
         assertEquals(30.milliseconds, effectivePeriod(range(25, 500), null, q), "rounded up to the grid")
         assertEquals(10.milliseconds, effectivePeriod(range(5, null), null, q), "never less than one quantum")
         assertEquals(90.milliseconds, effectivePeriod(Timing(TimingMode.Range, RidlDuration(95_000), RidlDuration(99_000)), null, q), "the cap wins")
