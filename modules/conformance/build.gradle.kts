@@ -36,6 +36,9 @@ val installRidl = tasks.register<Exec>("installRidl") {
     onlyIf { !override.isPresent }
     environment("RIDL_VERSION", release)
     environment("RIDL_INSTALL_DIR", dir)
+    // From ridl 0.23 the script also stores the release in a toolchain
+    // directory, by default under the user's home; keep it in the build.
+    environment("RIDL_TOOLCHAIN_DIR", "$dir/toolchain")
     commandLine(
         "bash", "-euo", "pipefail", "-c",
         "curl -fsSL https://raw.githubusercontent.com/driftsys/ridl/\$RIDL_VERSION/install.sh | bash",

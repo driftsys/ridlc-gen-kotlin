@@ -388,6 +388,11 @@ and `serve` and `serveAsync`; one descriptor object per interaction,
 `Encoded`; `<Iface>Publisher<W>`; and `<Iface>Provider`. `dispatch` settles as
 the Rust one does, a command before its provider method runs and a query after.
 
+A service's inline shape gets no face. Since ridl 0.24 (driftsys/ridl#1487) the
+Rust backend emits the descriptor, the member descriptors, the size tables and
+the face for it, named by `Service.declared`; this plugin does not read
+`Service.declared` yet, and skips an interface with no declared name.
+
 Since ridl 0.10 (driftsys/ridl#887) a face reads its encoding from its port:
 each binding checks the port's `encoding` beside its catalog, and the claim and
 next-event buffers are sized from that encoding's table. Rust refuses a port of

@@ -922,6 +922,8 @@ message Service {
   // Always empty: `ridl_ir::rules::rules` has no `ItemRef` for this item.
   // The field keeps one layout on every doc carrier (ADR-0028).
   repeated Rule rules = 11;
+  // The spellings of the service's declared name, the last segment of `name`.
+  Spellings declared = 12;
 }
 
 message Catalog {
