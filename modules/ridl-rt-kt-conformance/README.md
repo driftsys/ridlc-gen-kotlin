@@ -22,6 +22,7 @@ a `@TestFactory`:
 @TestFactory fun ports() = suite(MyFactory)
 @TestFactory fun scannable() = scannableSuite(MyFactory)
 @TestFactory fun coherent() = coherentSuite(MyFactory)
+@TestFactory fun signalWake() = signalWakeSuite(MyFactory)
 @TestFactory fun trace() = traceSuite(MyFactory)
 @TestFactory fun streams() = streamsSuite(MyFactory)
 @TestFactory fun claimForget() = claimForgetSuite(MyFactory)
@@ -48,8 +49,9 @@ tasks.test { useJUnitPlatform() }
 The suite's version follows `ridl-rt-kt`'s: a runtime takes the suite of the
 `ridl-rt-kt` it implements, because the suite's surface changes with the port
 contract. Run only the suites of the extensions the runtime implements,
-`traceSuite` only when it carries the trace context, and `claimForgetSuite` only
-when it overrides both `StreamHandler.claimForget` and `wakeOnClaimForget`.
+including `signalWakeSuite` only when it implements `SignalWake`, `traceSuite`
+only when it carries the trace context, and `claimForgetSuite` only when it
+overrides both `StreamHandler.claimForget` and `wakeOnClaimForget`.
 
 ## Status
 
@@ -156,6 +158,10 @@ threading model, a runtime's own API beyond the factory, a wake the contract
 allows but does not require, which serving handlers a call wakes, what a forget
 does to a call no handler has claimed beyond giving its slot back, and the close
 of a handle.
+
+ridl 0.24.0: `SignalWakeContract`, run by `signalWakeSuite`, adds the five cases
+of the `signal_wake` arm, for a runtime that implements `SignalWake`: 128 cases
+in all.
 
 ## Where the code departs from the Rust crate and docs/design.md
 
