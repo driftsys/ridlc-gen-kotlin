@@ -34,6 +34,8 @@ import ridl.rt.port.ServeError
 import ridl.rt.port.SignalReader
 import ridl.rt.port.Watermark
 import ridl.rt.port.WriteError
+import ridl.rt.sample.Duration
+import ridl.rt.sample.Freshness
 import ridl.rt.sample.Timestamp
 import ridl.rt.task.Waker
 import java.nio.ByteBuffer
@@ -109,6 +111,30 @@ class NodeTest {
     @Test
     fun `node catalogs follow local offers and maps`() {
         assertEquals(listOf("alpha", "beta", "mapped"), node().catalogs().map { it.name })
+    }
+
+    @Test
+    fun `node attachments measure freshness against the embedded signal timing`() {
+        var now = Timestamp(1_000)
+        val n = Node.fromDescriptorWithClock(bytes, "Local") {
+            ClockSource.Supplied(object : Clock {
+                override fun now() = now
+            })
+        }
+        val alpha = catalog(n, "alpha")
+        n.attach(id(1), alpha).use { provider ->
+            n.attach(id(3), alpha).use { consumer ->
+                assertEquals(Freshness.Unbounded, consumer.read(iface, ord, out(8)).freshness)
+                provider.set(iface, ord, bytes(42))
+                provider.commit()
+                now = Timestamp(201_000)
+                assertEquals(Freshness.Fresh, consumer.read(iface, ord, out(8)).freshness)
+                now = Timestamp(201_001)
+                val samples = arrayOfNulls<RawSample>(1)
+                consumer.readCoherent(iface, listOf(ord), out(8), samples)
+                assertEquals(Freshness.Stale(Duration(1)), samples.single()!!.freshness)
+            }
+        }
     }
 
     @Test

@@ -52,7 +52,7 @@ import kotlin.concurrent.thread
  *
  * - where the clock starts, and what `advance` does with a negative duration,
  *   are left to a runtime;
- * - `Freshness.Unbounded` follows from this runtime holding no member table;
+ * - `Freshness.Unbounded` follows when no member timing has been registered;
  * - two sinks on one event channel is a misuse this runtime does not police;
  * - `HandlerHandle.served`, `Loopback.split` and `Loopback.attach` are this
  *   runtime's own API;
@@ -170,7 +170,7 @@ class PortsTest {
     }
 
     @Test
-    fun `every value is unbounded because the runtime has no member table`() {
+    fun `an unregistered signal has unbounded freshness`() {
         val rt = runtime()
         rt.set(iface, ord, bytes(1))
         rt.commit()

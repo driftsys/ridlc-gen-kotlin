@@ -64,6 +64,11 @@ than the poll period can be read as the second alone. A sample is also emitted
 when it turns stale, once, and when it turns fresh again. A publication already
 decoded is not decoded again.
 
+To observe these transitions with a standalone `Loopback`, register `Cabin` with
+`port.register(Cabin)`. Advance the default manual clock with `advance`, or use
+a system clock through `Loopback.withClock`. A `Node` reads the timings from its
+deployment descriptor, so its attachments need no registration.
+
 The rest of the state:
 
 - `client.temperature.value` is the last sample polled while the state polls and

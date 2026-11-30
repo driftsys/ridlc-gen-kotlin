@@ -19,6 +19,7 @@ import ridl.rt.contract.InterfaceNo
 import ridl.rt.contract.Kind
 import ridl.rt.contract.Ordinal
 import ridl.rt.contract.StreamNo
+import ridl.rt.contract.Timing
 import ridl.rt.contract.defaultCeiling
 import ridl.rt.correlate.Forgotten
 import ridl.rt.correlate.Settled
@@ -381,6 +382,8 @@ internal class Store(private val clock: ClockSource = ClockSource.Manual) {
      */
     private val limits = TreeMap<Key, Int>()
 
+    private val timings = TreeMap<Key, Timing>()
+
     /** The check of each signal a binding registered one for. */
     private val checks = TreeMap<Key, Check>()
 
@@ -410,6 +413,16 @@ internal class Store(private val clock: ClockSource = ClockSource.Manual) {
     fun admit(key: Key, kind: Kind, len: Int, tooLarge: (Int) -> Throwable) {
         val cap = limits[key] ?: defaultCeiling(kind)
         if (len > cap) throw tooLarge(cap)
+    }
+
+    // -- the member timings ------------------------------------------------
+
+    fun setTiming(key: Key, timing: Timing) {
+        timings[key] = timing
+    }
+
+    fun clearTimings(iface: InterfaceNo) {
+        timings.keys.removeAll { it.iface == iface }
     }
 
     // -- the clock ----------------------------------------------------------
@@ -445,9 +458,10 @@ internal class Store(private val clock: ClockSource = ClockSource.Manual) {
     }
 
     fun read(key: Key, out: ByteBuffer): RawSample {
+        val now = now()
         val entry = signals[key] ?: return UNPUBLISHED
         copyInto(entry.bytes, out)
-        return sampleOf(entry)
+        return sampleOf(entry, now, timings[key])
     }
 
     /**
@@ -530,17 +544,19 @@ internal class Store(private val clock: ClockSource = ClockSource.Manual) {
     /** Answers every ordinal from the one state the monitor is held over: that is the coherence. */
     fun readCoherent(iface: InterfaceNo, ords: List<Ordinal>, out: ByteBuffer, samples: Array<RawSample?>): Int {
         if (samples.size < ords.size) throw ReadError.TooFewSamples(ords.size)
+        val now = now()
         val needed = ords.sumOf { signals[Key(iface, it)]?.bytes?.size ?: 0 }
         if (out.remaining() < needed) throw ReadError.Short(needed)
         var written = 0
         for ((index, ord) in ords.withIndex()) {
-            val entry = signals[Key(iface, ord)]
+            val key = Key(iface, ord)
+            val entry = signals[key]
             if (entry == null) {
                 samples[index] = UNPUBLISHED
             } else {
                 out.put(entry.bytes)
                 written += entry.bytes.size
-                samples[index] = sampleOf(entry)
+                samples[index] = sampleOf(entry, now, timings[key])
             }
         }
         return written
@@ -1339,11 +1355,9 @@ internal class Store(private val clock: ClockSource = ClockSource.Manual) {
          */
         val UNPUBLISHED = RawSample(Provenance.Init, Freshness.Unbounded, Envelope(Timestamp(0), 0u), 0)
 
-        // Every value is `Unbounded`: freshness is measured against a
-        // staleness bound, and the loopback has no member table to read one from.
-        fun sampleOf(entry: SignalEntry) = RawSample(
+        fun sampleOf(entry: SignalEntry, now: Timestamp, timing: Timing?) = RawSample(
             provenance = entry.provenance,
-            freshness = Freshness.Unbounded,
+            freshness = Freshness.of(entry.envelope, now, timing),
             envelope = entry.envelope,
             len = entry.bytes.size,
         )

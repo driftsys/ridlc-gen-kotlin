@@ -4,13 +4,22 @@
 package ridl.rt.loopback
 
 import ridl.descriptor.deployment.Deployment
+import ridl.descriptor.deployment.EmbeddedCatalog
 import ridl.rt.contract.CatalogHash
 import ridl.rt.contract.CatalogRef
 import ridl.rt.contract.DebugIdentity
 import ridl.rt.contract.InstanceNo
+import ridl.rt.contract.InterfaceNo
+import ridl.rt.contract.Ordinal
+import ridl.rt.contract.Timing
+import ridl.rt.contract.TimingMode
+import ridl.rt.sample.Duration
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.abs
+import kotlin.math.roundToLong
+import ridl.descriptor.Timing as WireTiming
+import ridl.descriptor.TimingMode as WireTimingMode
 import ridl.descriptor.deployment.VerifyError as DescriptorError
 import ridl.descriptor.deployment.verify as verifyDeployment
 
@@ -153,7 +162,7 @@ public class Node internal constructor(
             clock: () -> ClockSource = { ClockSource.Manual },
         ): Node {
             if (deployment.machines.none { it.name == machine }) throw NodeError.UnknownMachine
-            val catalogs = deployment.catalogs.map { it.name to CatalogHash(it.hash) }
+            val catalogs = deployment.catalogs.map { CatalogRef(it.name, CatalogHash(it.hash)) to it }
             val stores = HashMap<CatalogKey, Loopback>()
             val grants = HashMap<Int, Set<CatalogKey>>()
             for (instance in deployment.instances) {
@@ -165,12 +174,14 @@ public class Node internal constructor(
                 val granted = HashSet<CatalogKey>()
                 for (name in names) {
                     var found = false
-                    for ((embedded, hash) in catalogs) {
-                        if (embedded != name) continue
+                    for ((catalog, embedded) in catalogs) {
+                        if (catalog.name != name) continue
                         found = true
-                        val key = CatalogKey(CatalogRef(embedded, hash))
+                        val key = CatalogKey(catalog)
                         granted += key
-                        stores.getOrPut(key) { Loopback.withClock(CatalogRef(embedded, hash), clock()) }
+                        stores.getOrPut(key) {
+                            Loopback.withClock(catalog, clock()).also { it.recordTimings(embedded.memberTimings()) }
+                        }
                     }
                     if (!found) throw NodeError.MissingCatalog
                 }
@@ -179,6 +190,34 @@ public class Node internal constructor(
             return Node(stores, grants, debug)
         }
     }
+}
+
+/** `ridl_loopback::node::record_timings`: decode the already verified catalog's member timings. */
+private fun EmbeddedCatalog.memberTimings(): Map<Key, Timing> = buildMap {
+    for (iface in ridl.descriptor.verify(bytes).interfaces) {
+        val number = InterfaceNo(iface.number.toUInt())
+        for (member in iface.members) {
+            val timing = member.timing?.toRuntimeTiming() ?: continue
+            put(Key(number, Ordinal(member.ordinal.toUInt())), timing)
+        }
+    }
+}
+
+private fun WireTiming.toRuntimeTiming(): Timing? {
+    val min = minUs?.let { parseMicros(it) ?: return null }
+    val max = maxUs?.let { parseMicros(it) ?: return null }
+    val mode = if (mode == WireTimingMode.StrictPeriodic) TimingMode.StrictPeriodic else TimingMode.Range
+    return Timing(mode, min, max)
+}
+
+private val DECIMAL_MICROS = Regex("""\+?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?""")
+
+private fun parseMicros(text: String): Duration? {
+    if (!DECIMAL_MICROS.matches(text)) return null
+    text.toLongOrNull()?.let { return Duration(it) }
+    val value = text.toDoubleOrNull() ?: return null
+    // The integer path preserves Long.MAX_VALUE; 2^63 is outside the clock range.
+    return if (value < -Long.MIN_VALUE.toDouble()) Duration(value.roundToLong()) else null
 }
 
 /** Unsigned, byte by byte, then by length: Rust's order of `[u8]`. */

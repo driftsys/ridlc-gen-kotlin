@@ -18,6 +18,14 @@ other factories add; `attach()` adds a second aggregate on the same store.
 `setLimit` gives a member a limit other than its kind's default ceiling, and
 `failNextSettle` injects the one fault the runtime has.
 
+`register(interfaceDescriptor)` records member timings on the shared store and
+replaces any previous timings for that interface number. `Node` records them
+from each local store's embedded catalog descriptor. Plain and coherent signal
+reads measure freshness against the store clock, using twice the period for a
+strict period and `max` for a range. Unpublished signals and signals without a
+staleness bound read as `Unbounded`. `FreshnessTest` ports the eleven cases in
+`crates/ridl-loopback/tests/freshness.rs`.
+
 ## Status
 
 Stage K1c. The port contract tests any runtime can run are the suite of
@@ -154,10 +162,8 @@ itself and `missing_embedded_catalog_is_refused`, whose descriptor no
   needs the `@DebugIdentity` opt-in, makes a node that takes them.
   `Node.debugFromDescriptorWithClock` is the corresponding factory for a
   supplied clock source. A Boolean would not need the opt-in.
-- **Clock sources do not change freshness or event expiry.** Kotlin does not
-  load member timing from the descriptor. Signal reads remain unbounded and
-  pending events do not expire, even on a clock that advances by itself. The
-  clock is used for envelope stamps and `raiseAt` validation.
+- **Pending events do not expire.** Event timing is recorded, but the consumer
+  does not drop occurrences past their `max` (driftsys/ridlc-gen-kotlin#212).
 - **`Attachment` is `AutoCloseable`.** `close()` is the Rust drop: it closes the
   attachment's handles, which returns its handler's claims and wakes another
   serving handler, then releases the identity, so a waker woken by that close
