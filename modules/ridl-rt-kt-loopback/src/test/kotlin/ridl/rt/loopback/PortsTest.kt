@@ -138,6 +138,7 @@ class PortsTest {
 
     @Test
     fun `the system clock reads UTC plus the TAI offset`() {
+        assertEquals(Duration(37_000_000), TAI_MINUS_UTC)
         val rt = Loopback.withClock(catalog(), ClockSource.System)
         val start = System.currentTimeMillis() * 1_000
         val stamp = rt.now().micros - TAI_MINUS_UTC.micros
