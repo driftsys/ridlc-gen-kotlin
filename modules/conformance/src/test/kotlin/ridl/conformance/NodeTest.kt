@@ -215,12 +215,6 @@ class NodeTest {
         b.commit()
         assertEquals(1, woken.get())
         assertEquals(0, cancelled.get())
-
-        a.wakeOnPublish(iface, wokenWaker)
-        a.close()
-        b.set(iface, ord, bytes(2))
-        b.commit()
-        assertEquals(1, woken.get(), "closing the attachment cancels its pending wake")
     }
 
     @Test

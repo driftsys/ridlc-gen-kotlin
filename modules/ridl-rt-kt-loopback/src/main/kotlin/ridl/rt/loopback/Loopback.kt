@@ -253,7 +253,7 @@ public class Loopback private constructor(
         store.locked { failNextSettle() }
     }
 
-    // The fourteen port implementations, each one a delegation.
+    // The port implementations, each one a delegation.
 
     override fun wakeOn(what: Interest, waker: Waker): Unit = when (what) {
         is Interest.Outcome, Interest.Slot, is Interest.Stream -> handles.caller.wakeOn(what, waker)
