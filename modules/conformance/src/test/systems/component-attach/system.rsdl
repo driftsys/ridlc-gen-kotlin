@@ -1,8 +1,7 @@
 package demo.attach
 
-component Hub [instances = (primary, backup)] {
+component Hub [instances = (primary, gps)] {
   offers Instrument
-  offers Telemetry
 }
 
 component Observer {
@@ -10,8 +9,8 @@ component Observer {
   requires Telemetry
 }
 
-system Instrumentation { Hub, Observer }
+system Instrumentation { Hub, Telemetry, Observer }
 
 deployment Bench for Instrumentation {
-  machine Box { Hub, Observer }
+  machine Box { Hub, Telemetry, Observer }
 }

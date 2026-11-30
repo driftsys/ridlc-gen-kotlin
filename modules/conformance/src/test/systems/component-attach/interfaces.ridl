@@ -6,7 +6,11 @@ interface Gauge {
   signal reading : Level @10ms
 }
 
-service Instrument : Gauge
+interface GPS {
+  signal position : Level @10ms
+}
+
+service Instrument : Gauge, GPS
 
 service Telemetry {
   signal reading : Level @10ms

@@ -22,8 +22,14 @@ class AttachTest {
         val source = Path.of(System.getProperty("systems.dir")).resolve("component-attach")
         val input = Files.createDirectory(work.resolve("component-attach"))
         Files.list(source).use { paths -> paths.forEach { it.copyTo(input.resolve(it.fileName)) } }
-        val request = Harness.capturedRequests(input, "attach", work, "--emit", "rust").getValue("demo.attach")
-        val response = Generator.generate(Wire.readRequest(request))
+        val captured = Harness.capturedRequests(input, "attach", work, "--emit", "rust").getValue("demo.attach")
+        val request = Wire.readRequest(captured).toBuilder()
+        // The source language rejects an explicit component declared under the same name as an interface.
+        // Exercise that case at the emitter boundary, in addition to the implicit component from RIDL.
+        for (instance in request.deploymentBuilder.instancesBuilderList) {
+            if (instance.component == "demo.attach.Hub") instance.component = "demo.attach.Gauge"
+        }
+        val response = Generator.generate(request.build())
         assertEquals(emptyList<String>(), response.diagnosticsList.map { it.message })
         val files = response.filesList.associate { it.path to it.text }
         val compiled = Compiler.compile(files + ("Startup.kt" to startup), work.resolve("compiled"))
@@ -32,16 +38,18 @@ class AttachTest {
         val loader = compiled.classLoader!!
         val rust = work.resolve("capture-out-attach/__ridl_instances.rs").readText()
         val row = Regex("""InterfaceUse::of::<\s*crate::demo::attach::(\w+),?\s*>\(::ridl_rt::attach::Role::(\w+)\)""")
-        for (name in listOf("Hub", "Observer")) {
+        val markers = mapOf("Hub" to "Gauge", "Observer" to "Observer", "Telemetry" to "Telemetry")
+        val interfaces = mapOf("Hub" to listOf("GPS", "Gauge"), "Observer" to listOf("Gauge", "Telemetry"), "Telemetry" to listOf("Telemetry"))
+        for ((rustName, name) in markers) {
             val component = loader.loadClass("demo.attach.Instances_\$demo\$attach\$${name.lowercase()}\$$name")
                 .getField("INSTANCE").get(null) as Component
-            val rustTable = rust.substringAfter("impl ::ridl_rt::attach::Component for $name {").substringBefore("];")
+            val rustTable = rust.substringAfter("impl ::ridl_rt::attach::Component for $rustName {").substringBefore("];")
             val expected = row.findAll(rustTable).map { it.groupValues[1] to it.groupValues[2] }.toList()
-            assertEquals(listOf("Gauge", "Telemetry"), expected.map { it.first })
+            assertEquals(interfaces.getValue(rustName), expected.map { it.first })
             val table = component.CATALOGS.single()
             assertEquals("demo.attach", table.catalog.name)
             assertEquals(expected, table.interfaces.map { it.name to it.role.name })
-            assertEquals(listOf(listOf("reading"), listOf("reading")), table.interfaces.map { it.members.map { m -> m.name } })
+            assertEquals(expected.map { if (it.first == "GPS") "position" else "reading" }, table.interfaces.map { it.members.single().name })
         }
         loader.loadClass("StartupKt").getMethod("bind").invoke(null)
 
@@ -53,10 +61,12 @@ class AttachTest {
     }
 
     private val startup = """
+        import demo.attach.GPS
         import demo.attach.Gauge
         import demo.attach.GaugeClient
-        import demo.attach.Instances_.demo.attach.hub.Hub
+        import demo.attach.Instances_.demo.attach.gauge.Gauge as Hub
         import demo.attach.Instances_.demo.attach.observer.Observer
+        import demo.attach.Instances_.demo.attach.telemetry.Telemetry as TelemetryComponent
         import demo.attach.Telemetry
         import demo.attach.TelemetryPublisher
         import ridl.rt.attach.PortSource
@@ -70,7 +80,7 @@ class AttachTest {
             val source = object : PortSource<Loopback> {
                 override fun producer(iface: Interface): Result<Loopback> {
                     if (iface === Gauge) return Result.failure(failure)
-                    check(iface === Telemetry)
+                    check(iface === Telemetry || iface === GPS)
                     return Result.success(runtime.attach())
                 }
 
@@ -79,16 +89,17 @@ class AttachTest {
                     return Result.success(runtime.attach())
                 }
             }
-            val publisher: TelemetryPublisher<Loopback> = Hub.provideTelemetry(source).getOrThrow()
+            val publisher: TelemetryPublisher<Loopback> = TelemetryComponent.provideTelemetry(source).getOrThrow()
             val client: GaugeClient<Loopback> = Observer.requireGauge(source).getOrThrow()
             check(publisher.port !== client.port)
+            check(Hub.provideGPS(source).isSuccess)
             check(Hub.provideGauge(source).exceptionOrNull() === failure)
             check(Observer.consumerPortGauge(source).getOrThrow() !== Observer.consumerPortGauge(source).getOrThrow())
         }
     """.trimIndent()
 
     private val unsupported = """
-        import demo.attach.Instances_.demo.attach.hub.Hub
+        import demo.attach.Instances_.demo.attach.gauge.Gauge as Hub
         import demo.attach.Instances_.demo.attach.observer.Observer
         import ridl.rt.attach.PortSource
         import ridl.rt.loopback.Loopback
