@@ -118,6 +118,24 @@ class PortsTest {
     }
 
     @Test
+    fun `failed clock reads on send do not consume call slots`() {
+        var failuresLeft = Loopback.SLOTS
+        val failure = IllegalStateException("clock read failed")
+        val clock = object : Clock {
+            override fun now(): Timestamp {
+                if (failuresLeft-- > 0) throw failure
+                return Timestamp(1_000)
+            }
+        }
+        val rt = Loopback.withClock(catalog(), ClockSource.Supplied(clock))
+        repeat(Loopback.SLOTS) {
+            assertEquals(failure, assertThrows<IllegalStateException> { rt.command(iface, ord, bytes(1), null) })
+        }
+        repeat(Loopback.SLOTS) { rt.command(iface, ord, bytes(1), null) }
+        assertThrows<SendError.Busy> { rt.command(iface, ord, bytes(1), null) }
+    }
+
+    @Test
     fun `the system clock reads UTC plus the TAI offset`() {
         val rt = Loopback.withClock(catalog(), ClockSource.System)
         val start = System.currentTimeMillis() * 1_000
