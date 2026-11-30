@@ -14,6 +14,7 @@
 //     @TestFactory fun ports() = suite(MyFactory)
 //     @TestFactory fun scannable() = scannableSuite(MyFactory)
 //     @TestFactory fun signalWake() = signalWakeSuite(MyFactory)
+//     @TestFactory fun raiseAt() = raiseAtSuite(MyFactory)
 //     @TestFactory fun trace() = traceSuite(MyFactory)
 //     @TestFactory fun streams() = streamsSuite(MyFactory)
 //     @TestFactory fun claimForget() = claimForgetSuite(MyFactory)
@@ -39,6 +40,7 @@ import ridl.rt.contract.Ordinal
 import ridl.rt.port.Attached
 import ridl.rt.port.Caller
 import ridl.rt.port.Clock
+import ridl.rt.port.EventRaiseAt
 import ridl.rt.port.Correlation
 import ridl.rt.port.CoherentSignals
 import ridl.rt.port.EventSink
@@ -225,6 +227,12 @@ public fun <R> signalWakeSuite(factory: Factory<R>): List<DynamicTest>
     where R : Attached, R : Clock, R : SignalWake, R : SignalWriter, R : EventSource, R : EventSink, R : Caller,
           R : Handler =
     SignalWakeContract(factory).dynamicTests()
+
+/** The tests of the `EventRaiseAt` extension: `suite!(F; raise_at)`. */
+public fun <R> raiseAtSuite(factory: Factory<R>): List<DynamicTest>
+    where R : Attached, R : Clock, R : SignalReader, R : SignalWriter, R : EventSource, R : EventRaiseAt, R : Caller,
+          R : Handler =
+    RaiseAtContract(factory).dynamicTests()
 
 /**
  * The tests of the `Wakeable` extension: `suite!(F; wakeable)`. They need
