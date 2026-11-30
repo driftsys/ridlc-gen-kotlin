@@ -66,7 +66,7 @@ class EmittedTypes(
 class TypesEmitter internal constructor(
     private val model: Model,
     private val options: Options,
-    private val links: Links = Links(model, options.kotlinPackage, emptySet()),
+    private val links: Links = Links(model, options.kotlinPackage),
 ) {
     private val pkg = options.kotlinPackage
     private val file = FileSpec.builder(pkg, "Types").jvmName("Types")

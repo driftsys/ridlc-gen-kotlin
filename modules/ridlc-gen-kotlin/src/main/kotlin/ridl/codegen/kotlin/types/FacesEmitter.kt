@@ -189,7 +189,7 @@ class EmittedFaces(
 class FacesEmitter internal constructor(
     private val model: Model,
     private val options: Options,
-    private val links: Links = Links(model, options.kotlinPackage, emptySet()),
+    private val links: Links = Links(model, options.kotlinPackage),
 ) {
     private val pkg = options.kotlinPackage
     private val file = FileSpec.builder(pkg, "Faces").jvmName("Faces")
@@ -235,14 +235,22 @@ class FacesEmitter internal constructor(
     private val claims = mutableListOf<Claim>()
 
     /**
-     * The indices into `model.interfaces` of the interfaces [emit] gives a
-     * face. The doc links read it before any file is written, so this emitter
-     * is spent after it.
+     * The interfaces [emit] gives a descriptor or a face. The doc links
+     * read these before any file is written, so this emitter is spent after it.
      */
-    fun faced(): Set<Int> = model.interfacesList.withIndex().filter { (_, iface) ->
-        runCatching { Face(iface, model.shapeName(iface), mutableListOf(), mutableListOf(), Extensions()).emit() }
-            .onFailure { if (it !is Refusal) throw it }.getOrDefault(false)
-    }.map { it.index }.toSet()
+    internal fun interfaceOutputs(): InterfaceOutputs {
+        val described = mutableSetOf<Int>()
+        val faced = mutableSetOf<Int>()
+        for ((index, iface) in model.interfacesList.withIndex()) {
+            try {
+                if (Face(iface, model.shapeName(iface), mutableListOf(), mutableListOf(), Extensions()).emit()) faced += index
+                described += index
+            } catch (_: Refusal) {
+                // A refused shape emits neither a descriptor nor a face.
+            }
+        }
+        return InterfaceOutputs(described, faced)
+    }
 
     fun emit(): EmittedFaces {
         val path = pkg.replace('.', '/') + "/Faces.kt"

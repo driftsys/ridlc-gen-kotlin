@@ -52,7 +52,7 @@ object Generator {
         // The instance constants of the system, whatever the encodings (#137).
         val instances = InstancesEmitter(if (request.hasDeployment()) request.deployment else null, options.kotlinPackage).emit()
         if (options.encodings.isEmpty()) {
-            val types = TypesEmitter(request.model, options, Links(request.model, options.kotlinPackage, emptySet())).emit()
+            val types = TypesEmitter(request.model, options).emit()
             val errors = types.errors + instances.errors
             if (errors.isNotEmpty()) return failure(errors)
             val clashes = collisions(request.model.name.dotted, types.claims)
@@ -62,10 +62,9 @@ object Generator {
                 .mapNotNull { (path, text) -> text?.let { file(path, preamble + it) } }
             return CodegenResponse.newBuilder().addAllFiles(files).build()
         }
-        // Doc links point at an interface only when it has a face, which a
-        // first pass of the face emitter finds (ADR-0028 decision 6). The
-        // face serves every encoding the package names (docs/design.md §5).
-        val links = Links(request.model, options.kotlinPackage, FacesEmitter(request.model, options).faced())
+        // A first pass finds the descriptors and client methods that doc
+        // links can target (ADR-0028 decision 6).
+        val links = Links(request.model, options.kotlinPackage, FacesEmitter(request.model, options).interfaceOutputs())
         val types = TypesEmitter(request.model, options, links).emit()
         // One codec per encoding the package names (docs/design.md §4).
         val coded = listOfNotNull(

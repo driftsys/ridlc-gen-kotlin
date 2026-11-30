@@ -17,6 +17,7 @@ import ridl.codegen.v1.ModelOuterClass.ComparisonOp
 import ridl.codegen.v1.ModelOuterClass.Constraint
 import ridl.codegen.v1.ModelOuterClass.DeclKind
 import ridl.codegen.v1.ModelOuterClass.Declaration
+import ridl.codegen.v1.ModelOuterClass.DocLink
 import ridl.codegen.v1.ModelOuterClass.CommandShape
 import ridl.codegen.v1.ModelOuterClass.ContractKind
 import ridl.codegen.v1.ModelOuterClass.DottedName
@@ -53,6 +54,7 @@ import ridl.codegen.v1.ModelOuterClass.Fallible
 import ridl.codegen.v1.ModelOuterClass.FbRoot
 import ridl.codegen.v1.ModelOuterClass.FbUnbounded
 import ridl.codegen.v1.ModelOuterClass.Field
+import ridl.codegen.v1.ModelOuterClass.FixedShape
 import ridl.codegen.v1.ModelOuterClass.FlatBuffersProjection
 import ridl.codegen.v1.ModelOuterClass.InducedName
 import ridl.codegen.v1.ModelOuterClass.InducedTuple
@@ -853,8 +855,7 @@ class FacesEmitterTest {
     @Test
     fun `an inline face uses the indexed service's spellings and docs`() {
         val model = panelModel().build()
-        val faced = FacesEmitter(model, options).faced()
-        val links = Links(model, options.kotlinPackage, faced)
+        val links = Links(model, options.kotlinPackage, FacesEmitter(model, options).interfaceOutputs())
         assertEquals("kt.demo.ControlPanelClient.set", links.path("kt.demo.control_panel.set"))
         val text = checkNotNull(FacesEmitter(model, options, links).emit().text)
         for (part in listOf(
@@ -870,11 +871,32 @@ class FacesEmitterTest {
     fun `an internal inline shape has internal descriptors but no face`() {
         val model = panelModel()
         model.getInterfacesBuilder(0).setVisibility(Visibility.VISIBILITY_INTERNAL)
-        assertTrue(FacesEmitter(model.build(), options).faced().isEmpty())
+        assertTrue(FacesEmitter(model.build(), options).interfaceOutputs().faced.isEmpty())
         val text = checkNotNull(FacesEmitter(model.build(), options).emit().text)
         assertTrue("internal object ControlPanel : Interface" in text, text)
         assertTrue("internal object ControlPanelSet" in text, text)
         assertFalse("ControlPanelClient" in text, text)
+    }
+
+    @Test
+    fun `KDoc links to a public fixed-only interface but not its member`() {
+        val calibration = Interface.newBuilder().setDeclared(spelled("Calibration")).setNumber(1)
+            .addSlots(
+                InteractionSlot.newBuilder().setOrdinal(1).setInteraction(
+                    Interaction.newBuilder().setName(spelled("baseline"))
+                        .setFixed(FixedShape.newBuilder().setNamed(Payload.newBuilder().setType(level).setFlatbuffersMaxSize(43))),
+                ),
+            )
+        val model = demo().addInterfaces(calibration).addDeclarations(
+            scalar("Level")
+                .addSee(DocLink.newBuilder().setTarget("kt.demo.Calibration"))
+                .addSee(DocLink.newBuilder().setTarget("kt.demo.Calibration.baseline")),
+        )
+        val response = faceResponse(model)
+        assertEquals(emptyList<String>(), response.diagnosticsList.map { it.message })
+        val types = response.filesList.single { it.path.endsWith("/Types.kt") }.text
+        assertTrue("@see kt.demo.Calibration\n" in types, types)
+        assertTrue("@see `kt.demo.Calibration.baseline`" in types, types)
     }
 
     @Test
