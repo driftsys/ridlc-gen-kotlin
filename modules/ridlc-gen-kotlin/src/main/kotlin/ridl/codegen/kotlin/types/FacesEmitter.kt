@@ -169,9 +169,10 @@ class EmittedFaces(
 )
 
 /**
- * `Faces.kt`: the interaction face of every declared interface of the
- * package (docs/design.md §5, ADR-0023), the Rust face of the pinned release
- * spelled in Kotlin. Per interface: the descriptor object and one descriptor
+ * `Faces.kt`: the interaction face of every interface shape (declared, or a
+ * service's inline shape) of the package (docs/design.md §5, ADR-0023), the
+ * Rust face of the pinned release spelled in Kotlin. Per interface: the
+ * descriptor object and one descriptor
  * per interaction; `<Iface>Publisher<W>`; `<Iface>Provider`; and the clients,
  * bound to exactly the ports their kinds need (RA-19). An interface that waits
  * — an event, a command or a query — gets the blocking `<Iface>Client`, the
@@ -181,8 +182,9 @@ class EmittedFaces(
  * `dispatch`, with the Rust settlement table; a signal-only interface gets
  * one plain `<Iface>Client`. An `internal` interface gets its descriptors,
  * `internal`, and no face, as the Rust backend gives it none
- * (driftsys/ridl#832). An interface the face cannot carry is skipped
- * with a warning naming why, as the Rust pipeline skips it; the names a faced
+ * (driftsys/ridl#832). A shape with no supported face interaction also keeps
+ * its descriptors but gets no face (`hasFace`). An interface the face cannot
+ * carry is skipped with a warning naming why; the names a faced
  * interface takes are its claims, which the generator checks with every other
  * file's.
  */
@@ -263,7 +265,11 @@ class FacesEmitter internal constructor(
             return EmittedFaces(path, null, listOf("$PLUGIN: malformed codegen model: `Catalog.hash` is $hash bytes, not $CATALOG_HASH_SIZE"), emptyList())
         }
         for (iface in model.interfacesList) {
-            val shape = model.shapeName(iface) ?: continue
+            val shape = model.shapeName(iface)
+            if (shape == null) {
+                warnings += "$PLUGIN: service shape `${iface.service.dotted}` has no generated face: the host predates ridl 0.24.0"
+                continue
+            }
             val types = mutableListOf<TypeSpec>()
             val own = mutableListOf<Claim>()
             val extensions = Extensions()

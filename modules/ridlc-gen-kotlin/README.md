@@ -19,12 +19,13 @@ of §4; `Codec.kt`, their FlatBuffers codec, `Proto3Codec.kt`, their proto3 code
 (#133), and `PodbufCodec.kt`, their podbuf codec (#134), each when the package's
 `encodings` names its encoding; `Transcode.kt`, the transcode functions between
 those codecs, when the manifest sets `transcode = true` (#136); and `Faces.kt`,
-the interaction face of §5 for every declared interface, with its clients and
-`serve`, over every encoding the package carries. With a deployment section in
-the request, `Instances.kt` holds the system's instance numbers (#137). No AIDL
-is generated; the last section below says why. `just dist` builds the
-distribution, and `ridl build --plugin kotlin=<path to bin/ridlc-gen-kotlin>`
-runs it.
+the interaction face of §5 for every interface shape that has a face, whether
+declared or a service's inline shape, over every encoding the package carries. A
+public shape with no supported interaction gets descriptors but no face. With a
+deployment section in the request, `Instances.kt` holds the system's instance
+numbers (#137). No AIDL is generated; the last section below says why.
+`just dist` builds the distribution, and
+`ridl build --plugin kotlin=<path to bin/ridlc-gen-kotlin>` runs it.
 
 A declaration the plugin cannot spell in Kotlin is refused with one error
 diagnostic naming it, and every refused declaration of the package is reported
@@ -398,8 +399,9 @@ spelling. An internal shape or one with no supported face interaction has
 descriptors and size tables but no face. A service that names existing
 interfaces does not add a descriptor or face of its own. Inline-service
 descriptors and faces require ridl 0.24.0 or later. When an older host omits
-`Service.declared`, the plugin skips that inline shape and generates the rest of
-the package.
+`Service.declared`, the plugin warns and skips that inline shape during face
+generation and generates the rest of the package. This departs from Rust, which
+refuses that input.
 
 Since ridl 0.10 (driftsys/ridl#887) a face reads its encoding from its port:
 each binding checks the port's `encoding` beside its catalog, and the claim and
