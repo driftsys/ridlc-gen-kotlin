@@ -171,10 +171,10 @@ in all.
   repository.
 
 - **Dynamic tests, not a macro.** `suite!(F; scannable, coherent)` writes one
-  `#[test]` per function; here `suite`, `scannableSuite` and `coherentSuite`
-  return one JUnit `DynamicTest` per test method, named after it. A runtime that
-  omits a signal extension does not call that extension's suite, where Rust
-  leaves its arm out of the macro.
+  `#[test]` per function; here `suite`, `scannableSuite`, `coherentSuite` and
+  `signalWakeSuite` return one JUnit `DynamicTest` per test method, named after
+  it. A runtime that omits a signal extension does not call that extension's
+  suite, where Rust leaves its arm out of the macro.
 - **The trace arm is one contract.** Rust keeps the `trace` arm's cases in
   `calls.rs` and `events.rs`; here they are `TraceContract`, in the order of the
   arm, because each Kotlin contract class is one arm's.
