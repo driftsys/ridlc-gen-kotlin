@@ -48,6 +48,10 @@ so that a consumer tolerates one lost sample. `Timing.stalenessBound` and
 `Freshness.of` follow it, and `FreshnessTest` is `freshness.rs` of
 `editor-v0.24.0`.
 
+ridl 0.24.0 adds `port::SignalWake`, an optional `SignalReader` extension that
+wakes registered tasks once after the next signal publication on an interface. A
+consumer can cancel a registration before it wakes.
+
 ridl-rt 0.10 (driftsys/ridl#851, #887) replaces E11.19's `EncodedSizes`,
 `PayloadInfo.maxSize`, `Encoding.maxSize`, `Member.reservation` and `Unsized`
 with a size table per codec: `Sizes`, which a generated descriptor gives through

@@ -614,6 +614,33 @@ public interface CoherentSignals : SignalReader {
 }
 
 /**
+ * Extension: a wake when a signal of an interface is published.
+ * `ridl_rt::port::SignalWake`. A consumer waiting for the next publication
+ * registers a waker and reads the signals again when it wakes. The Rust
+ * `ridl-rt-timed` consumer requires this extension.
+ */
+public interface SignalWake : SignalReader {
+    /**
+     * Registers [waker] to be woken once, after the next commit that sets or
+     * invalidates a signal of [iface], or touches one that already has a
+     * publication. A touch of a signal with no publication changes nothing
+     * and wakes nothing. The port drops the waker after waking it, so a
+     * consumer registers again before waiting again. Registering the same
+     * [Waker] object for the same interface adds nothing; any other
+     * registration adds a waker.
+     */
+    public fun wakeOnPublish(iface: InterfaceNo, waker: Waker)
+
+    /**
+     * Removes [waker] if [wakeOnPublish] stored that same object for [iface]
+     * and has not woken it. Does nothing if no such waker is stored. A
+     * consumer calls this when it is dropped so the port does not keep its
+     * waker.
+     */
+    public fun cancelPublishWake(iface: InterfaceNo, waker: Waker)
+}
+
+/**
  * Extension: a port that can wake a task. `ridl_rt::port::Wakeable`. It is how
  * a face that waits learns when to read a port again, and a runtime that
  * serves a generated client that waits implements it.
