@@ -50,6 +50,16 @@ object Generator {
         // With no encoding named, the package is its types alone (#83): the
         // codec and the face, which calls it, are generated per encoding.
         val deployment = if (request.hasDeployment()) request.deployment else null
+        val legacyAttach = deployment != null && request.lacksAttachRequirements()
+        val response = CodegenResponse.newBuilder()
+        if (legacyAttach) {
+            response.addDiagnostics(
+                diagnostic(
+                    DiagnosticSeverity.DIAGNOSTIC_SEVERITY_WARNING,
+                    "$PLUGIN: component attach tables require ridl 0.24.0 or later; generated only instance constants for the deployment",
+                ),
+            )
+        }
         if (options.encodings.isEmpty()) {
             val instances = InstancesEmitter(deployment, options.kotlinPackage).emit()
             val types = TypesEmitter(request.model, options).emit()
@@ -60,7 +70,7 @@ object Generator {
             val preamble = preamble(request.generatedMarker, request.header)
             val files = listOf(types.path to types.text, instances.path to instances.text)
                 .mapNotNull { (path, text) -> text?.let { file(path, preamble + it) } }
-            return CodegenResponse.newBuilder().addAllFiles(files).build()
+            return response.addAllFiles(files).build()
         }
         // A first pass finds the descriptors and client methods that doc
         // links can target (ADR-0028 decision 6).
@@ -74,7 +84,11 @@ object Generator {
         ).toMap()
         val codecs = coded.values.toList()
         val faces = FacesEmitter(request.model, options, links).emit()
-        val instances = InstancesEmitter(deployment, options.kotlinPackage, request.model, faces.attachOutputs).emit()
+        val instances = if (legacyAttach) {
+            InstancesEmitter(deployment, options.kotlinPackage).emit()
+        } else {
+            InstancesEmitter(deployment, options.kotlinPackage, request.model, faces.attachOutputs).emit()
+        }
         val errors = types.errors + codecs.flatMap { it.errors } + faces.errors + instances.errors
         if (errors.isNotEmpty()) return failure(errors)
         val transcode = transcode(request, options, coded)
@@ -90,10 +104,24 @@ object Generator {
                 listOf(transcode.path to transcode.text, faces.path to faces.text, instances.path to instances.text)
             )
             .mapNotNull { (path, text) -> text?.let { file(path, preamble + it) } }
-        return CodegenResponse.newBuilder()
+        return response
             .addAllFiles(files)
             .addAllDiagnostics(faces.warnings.map { diagnostic(DiagnosticSeverity.DIAGNOSTIC_SEVERITY_WARNING, it) })
             .build()
+    }
+
+    private val toolchainVersion = Regex("""(\d+)\.(\d+)\.(\d+)(-[\w.-]+)?(?:\+[\w.-]+)?""")
+
+    private fun CodegenRequest.lacksAttachRequirements(): Boolean {
+        val version = toolchainVersion.matchEntire(toolchain)
+        val major = version?.groupValues?.get(1)?.toIntOrNull()
+        val minor = version?.groupValues?.get(2)?.toIntOrNull()
+        if (version != null && major != null && minor != null) {
+            val beforeRelease = version.groupValues[3] == "0" && version.groups[4] != null
+            return major == 0 && (minor < 24 || minor == 24 && beforeRelease)
+        }
+        // A catalog mapping requires at least one required interface in the current protocol.
+        return deployment.instancesList.any { it.mapsCount > 0 && it.requiresCount == 0 }
     }
 
     /**

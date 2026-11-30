@@ -120,11 +120,38 @@ class InstancesEmitterTest {
         val text = response.filesList.single { it.path == "example/override/Instances.kt" }.text
         assertEquals(1, Regex("object HttpServer : Component").findAll(text).count(), text)
         assertTrue("const val" !in text, text)
-        val first = text.indexOf("InterfaceUse.of(Status, Role.Both)")
-        val second = text.indexOf("InterfaceUse.of(Drive, Role.Provided)")
+        val first = text.indexOf("InterfaceUse.of(__ridlAttachStatus, Role.Both)")
+        val second = text.indexOf("InterfaceUse.of(__ridlAttachDrive, Role.Provided)")
         assertTrue(first >= 0 && second > first, text)
-        assertTrue("source.producer(Drive)" in text && "source.consumer(Status.catalog)" in text, text)
+        assertTrue("source.producer(__ridlAttachDrive)" in text && "source.consumer(__ridlAttachStatus.catalog)" in text, text)
         assertTrue("consumerPortDrive" !in text, text)
+    }
+
+    @Test
+    fun `legacy requests keep constants and warn without emitting incomplete attach tables`() {
+        for ((version, maps) in listOf("0.23.0" to false, "" to true)) {
+            val request = request(listOf(Placed("veh.adas.Cruise", "unit", 1)), "encodings" to "flatbuffers")
+                .toBuilder().setToolchain(version)
+            request.modelBuilder.catalogBuilder.setPackage("veh.adas")
+            request.modelBuilder.addInterfaces(
+                ModelOuterClass.Interface.newBuilder().setNumber(1).setDeclared(
+                    ModelOuterClass.Spellings.newBuilder().setDeclared("Drive").setCamel("Drive"),
+                ),
+            )
+            request.deploymentBuilder.getInstancesBuilder(0).apply {
+                addOffers(DeploymentOuterClass.InterfaceKey.newBuilder().setCatalog("veh.adas").setNumber(1).setName("Drive"))
+                if (maps) addMaps("veh.adas")
+            }
+            for (input in listOf(request.build(), request.clearOptions().build())) {
+                val response = Generator.generate(input)
+                val warning = response.diagnosticsList.single()
+                assertEquals(Plugin.DiagnosticSeverity.DIAGNOSTIC_SEVERITY_WARNING, warning.severity)
+                assertTrue("attach tables require ridl 0.24.0 or later" in warning.message, warning.message)
+                val text = response.filesList.single { it.path == "veh/adas/Instances.kt" }.text
+                assertTrue("const val UNIT: Int = 1" in text, text)
+                assertTrue("CATALOGS" !in text && "producerPortDrive" !in text, text)
+            }
+        }
     }
 
     @Test

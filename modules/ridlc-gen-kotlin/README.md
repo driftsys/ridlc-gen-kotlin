@@ -651,6 +651,11 @@ interface descriptors, including descriptors for inline services. Placements of
 the same component contribute to one table; the same interface in both roles has
 one `Both` row. Rows are in interface number order.
 
+Attach tables and binds require ridl 0.24.0 or later. An older host receives a
+warning and the plugin still emits the instance constants. If the host version
+is unknown, a placement with catalog mappings but no required interface entries
+triggers the same warning.
+
 The object has `producerPort<Iface>` for each offered interface and
 `consumerPort<Iface>` for each required interface. A producer call sends the
 interface descriptor to `PortSource`; a consumer call sends its catalog
