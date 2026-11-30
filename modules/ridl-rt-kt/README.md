@@ -54,6 +54,12 @@ Cancellation only removes registrations still in the port. A callback already
 taken by a concurrent commit may run after `cancelPublishWake` or a loopback
 attachment's `close()` returns.
 
+ridl 0.24.0 also adds `port::EventRaiseAt`, an optional `EventSink` extension.
+`raiseAt` takes the occurrence's original stamp. A stamp later than `now` or
+earlier than the last stamp on the same event throws `RaiseError.InvalidStamp`
+without raising an occurrence or consuming a sequence number. Equal stamps are
+accepted. Plain `raise` uses `now` and updates the same stamp history.
+
 ridl-rt 0.10 (driftsys/ridl#851, #887) replaces E11.19's `EncodedSizes`,
 `PayloadInfo.maxSize`, `Encoding.maxSize`, `Member.reservation` and `Unsized`
 with a size table per codec: `Sizes`, which a generated descriptor gives through
