@@ -8,8 +8,8 @@ import ridl.rt.contract.TimingMode
 /**
  * `Freshness.of`: a value's freshness from its envelope's timestamp, the
  * current time and its member's timing (ridl §4, §9; frame specification §8).
- * `crates/ridl-rt/tests/freshness.rs` of ridl `main` (story E11.19), case for
- * case.
+ * `crates/ridl-rt/tests/freshness.rs` of ridl `editor-v0.24.0` (story E11.19),
+ * case for case.
  */
 class FreshnessTest {
     /** `@[20ms..500ms]`, in microseconds. */
@@ -49,12 +49,28 @@ class FreshnessTest {
         }
     }
 
-    /** ridl §4.1 and §9: under a strict period `@10ms`, `max` holds the period. */
+    /**
+     * ridl §9.2: under a strict period `@10ms`, a signal tolerates one lost
+     * sample, so it is stale once its age passes twice the period.
+     */
     @Test
-    fun `a strict period is the staleness bound`() {
+    fun `a strict period makes twice the period the staleness bound`() {
         val period = Timing(TimingMode.StrictPeriodic, Duration(10_000), Duration(10_000))
-        assertEquals(Freshness.Fresh, Freshness.of(stamped(0, 100u), Timestamp(10_000), period))
-        assertEquals(Freshness.Stale(Duration(500)), Freshness.of(stamped(0, 100u), Timestamp(10_500), period))
+        for ((now, expected) in listOf(
+            10_000L to Freshness.Fresh,
+            20_000L to Freshness.Fresh,
+            20_001L to Freshness.Stale(Duration(1)),
+            20_500L to Freshness.Stale(Duration(500)),
+        )) {
+            assertEquals(expected, Freshness.of(stamped(0, 100u), Timestamp(now), period), "at $now")
+        }
+    }
+
+    /** The doubled bound saturates instead of overflowing. */
+    @Test
+    fun `a huge strict period saturates`() {
+        val period = Timing(TimingMode.StrictPeriodic, Duration(Long.MAX_VALUE), Duration(Long.MAX_VALUE))
+        assertEquals(Freshness.Fresh, Freshness.of(stamped(0, 100u), Timestamp(Long.MAX_VALUE), period))
     }
 
     /** ridl §9 (`@[20ms..]`) and frame §8: with no `max`, the value is `Unbounded` whatever its age. */

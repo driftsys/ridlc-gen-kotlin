@@ -43,6 +43,11 @@ driftsys/ridlc-gen-kotlin#6 adds the runtime helpers of story E11.19 (ridl
 are `freshness.rs`, `event_seq.rs`, `call_deadline.rs` and `correlate.rs`, case
 for case.
 
+ridl 0.24 makes twice the period the staleness bound of a strict period `@Xms`,
+so that a consumer tolerates one lost sample. `Timing.stalenessBound` and
+`Freshness.of` follow it, and `FreshnessTest` is `freshness.rs` of
+`editor-v0.24.0`.
+
 ridl-rt 0.10 (driftsys/ridl#851, #887) replaces E11.19's `EncodedSizes`,
 `PayloadInfo.maxSize`, `Encoding.maxSize`, `Member.reservation` and `Unsized`
 with a size table per codec: `Sizes`, which a generated descriptor gives through

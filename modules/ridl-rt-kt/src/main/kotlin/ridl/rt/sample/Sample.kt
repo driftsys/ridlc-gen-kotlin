@@ -93,20 +93,23 @@ public sealed interface Freshness {
     public companion object {
         /**
          * The freshness of a value whose envelope is [envelope], read at
-         * [now], against the `max` of its member's [timing] (ridl §4, §9;
-         * frame specification §8). `ridl_rt::sample::Freshness::of`.
+         * [now], against the staleness bound of its member's [timing]
+         * ([Timing.stalenessBound]; ridl §4, §9; frame specification §8).
+         * `ridl_rt::sample::Freshness::of`.
          *
-         * `Fresh` while `now − stamp ≤ max`, `Stale(by = now − stamp − max)`
-         * past it, and `Unbounded` when [timing] is `null` or carries no
-         * `max`. `min` plays no part. Under a strict period `@Xms`, `max`
-         * holds the period. A stamp later than [now] gives a negative age,
-         * which the formula makes `Fresh`. The age saturates at the ends of
-         * the `Long` range instead of overflowing.
+         * With `bound` the staleness bound: `Fresh` while
+         * `now − stamp ≤ bound`, `Stale(by = now − stamp − bound)` past it,
+         * and `Unbounded` when [timing] is `null` or carries no `max`. `min`
+         * plays no part. The bound is `max`, except under a strict period
+         * `@Xms`, where it is twice the period: the value stays fresh after
+         * one lost sample, and is stale after two. A stamp later than [now]
+         * gives a negative age, which the formula makes `Fresh`. The age
+         * saturates at the ends of the `Long` range instead of overflowing.
          */
         public fun of(envelope: Envelope, now: Timestamp, timing: Timing?): Freshness {
-            val max = timing?.max ?: return Unbounded
+            val bound = timing?.stalenessBound() ?: return Unbounded
             val age = saturatingSub(now.micros, envelope.stamp.micros)
-            return if (age <= max.micros) Fresh else Stale(Duration(saturatingSub(age, max.micros)))
+            return if (age <= bound.micros) Fresh else Stale(Duration(saturatingSub(age, bound.micros)))
         }
 
         /** `a − b`, clamped to the `Long` range, as Rust's `i64::saturating_sub`. */
