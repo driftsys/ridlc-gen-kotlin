@@ -128,7 +128,7 @@ internal class Links(private val model: Model, private val pkg: String, private 
         }
         for ((index, iface) in model.interfacesList.withIndex()) {
             if (index !in outputs.described || iface.visibility == Visibility.VISIBILITY_INTERNAL) continue
-            val spellings = model.shapeName(iface).spellings
+            val spellings = model.shapeName(iface)?.spellings ?: continue
             val member = rest(target, "$source.${spellings.declared}") ?: continue
             val name = spellings.camel
             if (member.isEmpty()) return "$pkg.$name"

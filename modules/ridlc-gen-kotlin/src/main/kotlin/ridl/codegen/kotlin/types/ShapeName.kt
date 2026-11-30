@@ -11,7 +11,8 @@ internal class ShapeName(val spellings: Spellings, val service: Service? = null)
     val kind: String get() = if (service == null) "interface" else "service"
 }
 
-internal fun Model.shapeName(iface: Interface): ShapeName {
+/** Returns null for a legacy inline shape whose service has no spellings. */
+internal fun Model.shapeName(iface: Interface): ShapeName? {
     val name = when (iface.identityCase) {
         Interface.IdentityCase.DECLARED -> ShapeName(iface.declared)
         Interface.IdentityCase.SERVICE -> {
@@ -19,6 +20,7 @@ internal fun Model.shapeName(iface: Interface): ShapeName {
             val index = iface.inlineOfService
             val service = servicesList.getOrNull(index)
                 ?: throw MalformedShape("`inline_of_service` ${index.toUInt()} is out of range for $servicesCount services")
+            if (!service.hasDeclared()) return null
             ShapeName(service.declared, service)
         }
         else -> throw MalformedShape("an interface has no identity")

@@ -394,7 +394,10 @@ not from its global identity. As for a declared interface, the Kotlin class
 names use `camel_case`, and the descriptor's `name` preserves the declared
 spelling. An internal shape or one with no supported face interaction has
 descriptors and size tables but no face. A service that names existing
-interfaces does not add a descriptor or face of its own.
+interfaces does not add a descriptor or face of its own. Inline-service
+descriptors and faces require ridl 0.24.0 or later. When an older host omits
+`Service.declared`, the plugin skips that inline shape and generates the rest of
+the package.
 
 Since ridl 0.10 (driftsys/ridl#887) a face reads its encoding from its port:
 each binding checks the port's `encoding` beside its catalog, and the claim and
@@ -686,9 +689,9 @@ these names and runs the value objects it can reach.
 Where two names the plugin spells from ridl names meet in one Kotlin namespace,
 no rename is the plugin's to make, and the package is refused with one message
 naming both sources, then "rename one of them" (#18, step 2.2 of the design's
-rule). The table includes a service's inline shape. The Rust backend also checks
-inline service descriptor and face module names during `ridl build`; the Kotlin
-check applies even in a Kotlin-only build. Two namespaces are checked:
+rule). The table includes a service's inline shape. The plugin checks only
+Kotlin name collisions; the Rust backend checks Rust names when `ridl build`
+emits Rust. Two Kotlin namespaces are checked:
 
 - **The package's classes and objects**, across `Types.kt`, `Codec.kt`,
   `Proto3Codec.kt`, `PodbufCodec.kt`, `Transcode.kt` and `Faces.kt`: a

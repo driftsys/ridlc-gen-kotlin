@@ -846,9 +846,11 @@ class FacesEmitterTest {
                 .setDoc("Controls the panel.").addSince("1.0").setInlineShape(0),
         ).addInterfaces(inlinePanel())
 
-    private fun faceResponse(model: Model.Builder) = Generator.generate(
+    private fun faceResponse(model: Model.Builder, encoding: String? = "flatbuffers") = Generator.generate(
         Plugin.CodegenRequest.newBuilder().setSchema(SCHEMA)
-            .addOptions(Plugin.BackendOption.newBuilder().setKey("encodings").setValue("flatbuffers"))
+            .apply {
+                if (encoding != null) addOptions(Plugin.BackendOption.newBuilder().setKey("encodings").setValue(encoding))
+            }
             .setModel(model).build(),
     )
 
@@ -916,11 +918,27 @@ class FacesEmitterTest {
     }
 
     @Test
+    fun `a legacy inline service without declared spellings does not prevent generation`() {
+        val model = panelModel().addInterfaces(
+            Interface.newBuilder().setDeclared(spelled("Drive")).setNumber(2).addSlots(command(1, "set", "Set")),
+        )
+        model.getServicesBuilder(1).clearDeclared()
+        val withFace = faceResponse(model)
+        assertEquals(emptyList<String>(), withFace.diagnosticsList.map { it.message })
+        val faces = withFace.filesList.single { it.path.endsWith("/Faces.kt") }.text
+        assertTrue("object Drive : Interface" in faces, faces)
+        assertEquals(listOf("Drive", "DriveSet"), Regex("""(?m)^public object (\w+) : """).findAll(faces).map { it.groupValues[1] }.toList())
+        val typesOnly = faceResponse(model, encoding = null)
+        assertEquals(emptyList<String>(), typesOnly.diagnosticsList.map { it.message })
+        assertEquals(listOf("kt/demo/Types.kt"), typesOnly.filesList.map { it.path })
+    }
+
+    @Test
     fun `malformed inline shapes fail generation even when internal`() {
         val cases = listOf(
             panelModel().apply { getInterfacesBuilder(0).clearInlineOfService() } to "has no `inline_of_service`",
             panelModel().apply { getInterfacesBuilder(0).setInlineOfService(-1) } to "4294967295 is out of range",
-            panelModel().apply { getServicesBuilder(1).clearDeclared() } to "has no `declared` spelling",
+            panelModel().apply { getServicesBuilder(1).setDeclared(Spellings.getDefaultInstance()) } to "has no `declared` spelling",
         )
         for ((model, detail) in cases) {
             model.getInterfacesBuilder(0).setVisibility(Visibility.VISIBILITY_INTERNAL)

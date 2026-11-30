@@ -242,8 +242,9 @@ class FacesEmitter internal constructor(
         val described = mutableSetOf<Int>()
         val faced = mutableSetOf<Int>()
         for ((index, iface) in model.interfacesList.withIndex()) {
+            val shape = model.shapeName(iface) ?: continue
             try {
-                if (Face(iface, model.shapeName(iface), mutableListOf(), mutableListOf(), Extensions()).emit()) faced += index
+                if (Face(iface, shape, mutableListOf(), mutableListOf(), Extensions()).emit()) faced += index
                 described += index
             } catch (_: Refusal) {
                 // A refused shape emits neither a descriptor nor a face.
@@ -262,7 +263,7 @@ class FacesEmitter internal constructor(
             return EmittedFaces(path, null, listOf("$PLUGIN: malformed codegen model: `Catalog.hash` is $hash bytes, not $CATALOG_HASH_SIZE"), emptyList())
         }
         for (iface in model.interfacesList) {
-            val shape = model.shapeName(iface)
+            val shape = model.shapeName(iface) ?: continue
             val types = mutableListOf<TypeSpec>()
             val own = mutableListOf<Claim>()
             val extensions = Extensions()
