@@ -69,9 +69,9 @@ class InstancesEmitterTest {
         assertTrue("object veh" in text, text)
         assertTrue("object cruise" in text, text)
         assertTrue("object status" in text, text)
-        assertTrue("const val PRIMARY: Int = 1" in text, text)
-        assertTrue("const val BACKUP: Int = 2" in text, text)
-        assertTrue("const val UNIT: Int = 3" in text, text)
+        assertTrue("const val PRIMARY: __ridlAttachInt = 1" in text, text)
+        assertTrue("const val BACKUP: __ridlAttachInt = 2" in text, text)
+        assertTrue("const val UNIT: __ridlAttachInt = 3" in text, text)
         assertTrue("`veh.adas.Cruise/primary` in `instances.lock`." in text, text)
         assertEquals(1, Regex("Provisional:").findAll(text).count(), text)
         // Sorted by name, as the Rust module is: BACKUP before PRIMARY.
@@ -118,10 +118,10 @@ class InstancesEmitterTest {
         val response = Generator.generate(request.build())
         assertEquals(emptyList<String>(), response.diagnosticsList.map { it.message })
         val text = response.filesList.single { it.path == "example/override/Instances.kt" }.text
-        assertEquals(1, Regex("object HttpServer : Component").findAll(text).count(), text)
+        assertEquals(1, Regex("object HttpServer : __ridlAttachComponent").findAll(text).count(), text)
         assertTrue("const val" !in text, text)
-        val first = text.indexOf("InterfaceUse.of(__ridlAttachStatus, Role.Both)")
-        val second = text.indexOf("InterfaceUse.of(__ridlAttachDrive, Role.Provided)")
+        val first = text.indexOf("__ridlAttachInterfaceUse.of(__ridlAttachStatus, __ridlAttachRole.Both)")
+        val second = text.indexOf("__ridlAttachInterfaceUse.of(__ridlAttachDrive, __ridlAttachRole.Provided)")
         assertTrue(first >= 0 && second > first, text)
         assertTrue("source.producer(__ridlAttachDrive)" in text && "source.consumer(__ridlAttachStatus.catalog)" in text, text)
         assertTrue("consumerPortDrive" !in text, text)
@@ -148,7 +148,7 @@ class InstancesEmitterTest {
                 assertEquals(Plugin.DiagnosticSeverity.DIAGNOSTIC_SEVERITY_WARNING, warning.severity)
                 assertTrue("attach tables require ridl 0.24.0 or later" in warning.message, warning.message)
                 val text = response.filesList.single { it.path == "veh/adas/Instances.kt" }.text
-                assertTrue("const val UNIT: Int = 1" in text, text)
+                assertTrue("const val UNIT: __ridlAttachInt = 1" in text, text)
                 assertTrue("CATALOGS" !in text && "producerPortDrive" !in text, text)
             }
         }
@@ -191,6 +191,6 @@ class InstancesEmitterTest {
         assertTrue("object `object`" in text, text)
         assertTrue("object `in`" in text, text)
         assertTrue("object `is`" in text, text)
-        assertTrue("const val `2ND`: Int = 1" in text, text)
+        assertTrue("const val `2ND`: __ridlAttachInt = 1" in text, text)
     }
 }

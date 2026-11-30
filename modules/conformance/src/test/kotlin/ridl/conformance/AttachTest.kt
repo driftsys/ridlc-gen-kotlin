@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import ridl.codegen.kotlin.Generator
 import ridl.codegen.kotlin.Wire
+import ridl.codegen.v1.DeploymentOuterClass.Instance
 import ridl.rt.attach.Component
 import java.nio.file.Files
 import java.nio.file.Path
@@ -29,6 +30,20 @@ class AttachTest {
         for (instance in request.deploymentBuilder.instancesBuilderList) {
             if (instance.component == "demo.attach.Hub") instance.component = "demo.attach.Gauge"
         }
+        val deployment = request.deploymentBuilder
+        val shadowingNames = listOf(
+            "Role", "Ridl", "Kotlin", "Component", "CatalogUse", "InterfaceUse", "PortSource", "CatalogRef", "CatalogHash",
+            "Int", "List", "Result", "Encoded", "SignalReader", "SignalWriter", "EventSink", "EventSource", "Caller", "Clock", "Wakeable",
+        )
+        val provider = deployment.instancesList.first { it.component == "demo.attach.Gauge" }
+        val observer = deployment.instancesList.first { it.component == "demo.attach.Observer" }
+        val shadowingComponents = shadowingNames.map { "demo.attach.$it" } + listOf("ridl.Prefix", "kotlin.Prefix")
+        for ((index, component) in shadowingComponents.withIndex()) {
+            deployment.addInstances(
+                Instance.newBuilder().setComponent(component).setInstance("unit").setNumber(100 + index)
+                    .addAllOffers(provider.offersList).addAllRequires(observer.requiresList),
+            )
+        }
         val response = Generator.generate(request.build())
         assertEquals(emptyList<String>(), response.diagnosticsList.map { it.message })
         val files = response.filesList.associate { it.path to it.text }
@@ -36,10 +51,17 @@ class AttachTest {
         assertTrue(compiled.ok, compiled.messages)
 
         val loader = compiled.classLoader!!
+        for (name in shadowingNames) {
+            val segment = name.replace(Regex("(?<=[a-z])(?=[A-Z])"), "_").lowercase()
+            val marker = loader.loadClass("demo.attach.Instances_\$demo\$attach\$$segment\$$name")
+                .getField("INSTANCE").get(null) as Component
+            assertEquals(listOf("GPS", "Gauge", "Telemetry"), marker.CATALOGS.single().interfaces.map { it.name })
+        }
         val rust = work.resolve("capture-out-attach/__ridl_instances.rs").readText()
         val row = Regex("""InterfaceUse::of::<\s*crate::demo::attach::(\w+),?\s*>\(::ridl_rt::attach::Role::(\w+)\)""")
         val markers = mapOf("Hub" to "Gauge", "Observer" to "Observer", "Telemetry" to "Telemetry")
         val interfaces = mapOf("Hub" to listOf("GPS", "Gauge"), "Observer" to listOf("Gauge", "Telemetry"), "Telemetry" to listOf("Telemetry"))
+        val members = mapOf("GPS" to listOf("position"), "Gauge" to listOf("reading"), "Telemetry" to listOf("reading", "alert", "setLevel"))
         for ((rustName, name) in markers) {
             val component = loader.loadClass("demo.attach.Instances_\$demo\$attach\$${name.lowercase()}\$$name")
                 .getField("INSTANCE").get(null) as Component
@@ -49,7 +71,7 @@ class AttachTest {
             val table = component.CATALOGS.single()
             assertEquals("demo.attach", table.catalog.name)
             assertEquals(expected, table.interfaces.map { it.name to it.role.name })
-            assertEquals(expected.map { if (it.first == "GPS") "position" else "reading" }, table.interfaces.map { it.members.single().name })
+            assertEquals(expected.map { members.getValue(it.first) }, table.interfaces.map { it.members.map { member -> member.name } })
         }
         loader.loadClass("StartupKt").getMethod("bind").invoke(null)
 

@@ -651,6 +651,10 @@ interface descriptors, including descriptors for inline services. Placements of
 the same component contribute to one table; the same interface in both roles has
 one `Both` row. Rows are in interface number order.
 
+`Instances.kt` imports every referenced type under a reserved alias. This
+prevents nested deployment names and instance constants from hiding descriptors,
+faces, or runtime types.
+
 Attach tables and binds require ridl 0.24.0 or later. An older host receives a
 warning and the plugin still emits the instance constants. If the host version
 is unknown, a placement with catalog mappings but no required interface entries

@@ -14,4 +14,6 @@ service Instrument : Gauge, GPS
 
 service Telemetry {
   signal reading : Level @10ms
+  event alert : Level @[100ms..1s]
+  command setLevel(level: Level) @[..1s]
 }
