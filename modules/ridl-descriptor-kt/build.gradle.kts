@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
     `java-library`
+    `java-test-fixtures`
 }
 
 description = "The RIDL catalog and deployment descriptors for Kotlin: verifiers and read-only values."
@@ -9,6 +10,12 @@ description = "The RIDL catalog and deployment descriptors for Kotlin: verifiers
 // nothing but the Kotlin standard library (docs/design.md §6).
 kotlin {
     explicitApi()
+}
+
+// The descriptor writer is shared by tests, not published with the reader.
+components.named<AdhocComponentWithVariants>("java") {
+    withVariantsFromConfiguration(configurations["testFixturesApiElements"]) { skip() }
+    withVariantsFromConfiguration(configurations["testFixturesRuntimeElements"]) { skip() }
 }
 
 dependencies {

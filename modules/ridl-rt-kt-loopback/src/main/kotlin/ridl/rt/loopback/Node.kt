@@ -203,7 +203,7 @@ private fun EmbeddedCatalog.memberTimings(): Map<Key, Timing> = buildMap {
     }
 }
 
-private fun WireTiming.toRuntimeTiming(): Timing? {
+internal fun WireTiming.toRuntimeTiming(): Timing? {
     val min = minUs?.let { parseMicros(it) ?: return null }
     val max = maxUs?.let { parseMicros(it) ?: return null }
     val mode = if (mode == WireTimingMode.StrictPeriodic) TimingMode.StrictPeriodic else TimingMode.Range
@@ -212,7 +212,7 @@ private fun WireTiming.toRuntimeTiming(): Timing? {
 
 private val DECIMAL_MICROS = Regex("""\+?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?""")
 
-private fun parseMicros(text: String): Duration? {
+internal fun parseMicros(text: String): Duration? {
     if (!DECIMAL_MICROS.matches(text)) return null
     text.toLongOrNull()?.let { return Duration(it) }
     val value = text.toDoubleOrNull() ?: return null
