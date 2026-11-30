@@ -1,6 +1,7 @@
 package ridl.conformance
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
@@ -67,5 +68,9 @@ class FacesTest {
             val hasClient = Regex("""(?m)^public class ${iface}Client\b""").containsMatchIn(kotlin)
             assertEquals(module in rustModules, hasClient, iface)
         }
+        val kotlinClasses = Regex("""(?m)^public class (\w+)\b""").findAll(kotlin).map { it.groupValues[1] }.toSet()
+        assertTrue("ControlPanelPublisher" in kotlinClasses)
+        assertTrue("ControlPanelAsyncClient" in kotlinClasses)
+        assertFalse("CalibrationAsyncClient" in kotlinClasses)
     }
 }

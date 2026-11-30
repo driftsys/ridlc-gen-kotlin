@@ -100,7 +100,7 @@ internal class Links(private val model: Model, private val pkg: String, private 
      * package's dotted name; a foreign constant is not, as its spelling is
      * another run's. A member is the class's path and the member's Kotlin
      * name: a field's property, an enum value's or an enum set bit's entry, a
-     * union arm's nested class. An interface is its descriptor object when
+     * union arm's nested class. A public interface is its descriptor object when
      * emitted. For an interface with a face, a signal, command or query is
      * the method of `<Iface>Client`, or of `<Iface>AsyncClient` for one with
      * a stream; an event, a fixed member and a member the face leaves out
