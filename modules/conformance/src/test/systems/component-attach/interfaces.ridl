@@ -1,0 +1,13 @@
+package demo.attach
+
+type Level : integer [0..100]
+
+interface Gauge {
+  signal reading : Level @10ms
+}
+
+service Instrument : Gauge
+
+service Telemetry {
+  signal reading : Level @10ms
+}

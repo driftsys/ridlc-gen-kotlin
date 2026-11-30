@@ -1,0 +1,17 @@
+package demo.attach
+
+component Hub [instances = (primary, backup)] {
+  offers Instrument
+  offers Telemetry
+}
+
+component Observer {
+  requires Gauge
+  requires Telemetry
+}
+
+system Instrumentation { Hub, Observer }
+
+deployment Bench for Instrumentation {
+  machine Box { Hub, Observer }
+}
