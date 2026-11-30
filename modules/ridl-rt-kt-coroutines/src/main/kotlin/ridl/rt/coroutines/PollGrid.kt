@@ -58,7 +58,7 @@ private val DEFAULT_PERIOD = 100.milliseconds
  * - [desired] `null`, the default period: the rate floor, capped at `max`
  *   rounded down, which under a strict period is the period itself and not
  *   the doubled staleness bound; with no floor, half of `max`,
- *   rounded down, so a value is read before it turns bound; with neither,
+ *   rounded down, so a value is read before it becomes stale; with neither,
  *   ridl's default floor of 100 ms.
  * - [desired] set: [desired], but never faster than the default period, as a
  *   faster update than the rate floor is coalesced (ridl §9) and a faster poll
