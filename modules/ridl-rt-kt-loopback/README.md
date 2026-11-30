@@ -27,6 +27,12 @@ staleness bound read as `Unbounded`. `FreshnessTest` ports the eleven cases in
 `crates/ridl-loopback/tests/freshness.rs` and adds a Kotlin-only case that
 checks that a coherent read uses the same clock reading for all samples.
 
+`PortsTest` contains the ported clock and event cases from
+`crates/ridl-loopback/tests/clock.rs`, including the supplied clock's backward
+step and the rejection of `advance` on a system or supplied clock.
+`FreshnessTest` contains that file's system-clock signal ageing case. The
+remaining `clock.rs` ports are tracked in #222.
+
 Each event source drops expired occurrences from the front of its queue before
 reading or registering a waiter. An occurrence expires when the store clock
 minus its envelope stamp is greater than the event member's `max`, even for a
@@ -150,8 +156,9 @@ identity fixture's descriptor, which the pinned `ridl` builds byte for byte as
 the Rust tests read it. `NodeInternalTest`, here, ports cases from
 `crates/ridl-loopback/src/node.rs` and includes
 `missing_embedded_catalog_is_refused`, whose descriptor no `ridl build` writes,
-over the value `verify` returns. The following `src/node.rs` cases are not in
-`NodeInternalTest`:
+over the value `verify` returns. It includes
+`a_node_store_drops_an_event_past_the_max_of_its_descriptor_timing`. The
+following `src/node.rs` cases are not in `NodeInternalTest`:
 
 - `node_store_reports_freshness_from_the_embedded_timings` is not ported yet
   (#222). The existing cases cover the timing modes separately, not strict,
@@ -159,8 +166,6 @@ over the value `verify` returns. The following `src/node.rs` cases are not in
 - `a_catalog_used_only_on_another_machine_gets_no_store` is not ported yet
   (#222). The timing fixtures use one machine and do not exercise exclusion of a
   catalog that is used only on a different machine.
-- `a_node_store_drops_an_event_past_the_max_of_its_descriptor_timing` is not
-  ported here. The event lifetime PR (#221) ports it with event expiry support.
 
 `fixture_catalog_constants_match_descriptor` has no Kotlin case:
 `ridl-rt-kt-conformance` has no identity constants.

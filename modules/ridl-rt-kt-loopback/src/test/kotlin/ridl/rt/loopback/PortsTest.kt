@@ -99,6 +99,17 @@ class PortsTest {
     }
 
     @Test
+    fun `a clock source that steps back never moves now back`() {
+        val readings = longArrayOf(9_000, 8_000, 9_500)
+        var index = 0
+        val clock = object : Clock {
+            override fun now() = Timestamp(readings[(index++).coerceAtMost(readings.lastIndex)])
+        }
+        val rt = Loopback.withClock(catalog(), ClockSource.Supplied(clock))
+        assertEquals(listOf(Timestamp(9_000), Timestamp(9_000), Timestamp(9_500)), List(3) { rt.now() })
+    }
+
+    @Test
     fun `envelope stamps do not step back with a supplied clock`() {
         // Each raise reads once for the stamp and once to check it against now.
         val readings = longArrayOf(9_000, 9_000, 8_000, 8_000, 9_500, 9_500)
@@ -175,7 +186,22 @@ class PortsTest {
         val stamp = rt.now().micros - TAI_MINUS_UTC.micros
         val end = System.currentTimeMillis() * 1_000 + 999
         assertTrue(stamp in start..end)
-        assertThrows<IllegalStateException> { rt.advance(Duration(1)) }
+    }
+
+    @Test
+    fun `advance on the system clock names the source`() {
+        val rt = Loopback.withClock(catalog(), ClockSource.System)
+        val failure = assertThrows<IllegalStateException> { rt.advance(Duration(1)) }
+        assertTrue(failure.message.orEmpty().contains("the system clock"))
+    }
+
+    @Test
+    fun `advance on a supplied clock names the source`() {
+        val rt = Loopback.withClock(catalog(), ClockSource.Supplied(object : Clock {
+            override fun now() = Timestamp(0)
+        }))
+        val failure = assertThrows<IllegalStateException> { rt.advance(Duration(1)) }
+        assertTrue(failure.message.orEmpty().contains("a supplied clock"))
     }
 
     @Test
