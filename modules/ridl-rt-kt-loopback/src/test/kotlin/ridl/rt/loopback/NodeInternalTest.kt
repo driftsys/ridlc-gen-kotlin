@@ -158,13 +158,21 @@ class NodeInternalTest {
 
     @Test
     fun `a fractional bound is rounded to the nearest microsecond`() {
-        val cases = listOf(
-            "100000.4" to 100_000L, "100000.5" to 100_001L, "100001.5" to 100_002L,
-            "1e5" to 100_000L, "100000.0" to 100_000L, "0.4" to 0L,
-            "NaN" to null, "inf" to null, "-0.5" to null, "9223372036854775808.0" to null,
-            "-1e-400" to null, "-0.4" to null, "0.0" to 0L, "-0" to null, "-0.0" to null,
+        val bounds = listOf(
+            "100000.4", "100000.5", "100001.5", "1e5", "100000.0", "0.4",
+            "NaN", "inf", "-0.5", "9223372036854775808.0", "-1e-400", "-0.4",
+            "0.0", "-0", "-0.0",
         )
-        for ((text, expected) in cases) assertEquals(expected?.let(::Duration), parseMicros(text), text)
+        val members = bounds.mapIndexed { index, bound -> member(index + 1L, bound) }
+        val timed = mapped(iface(7, *members.toTypedArray()))
+        val u = Freshness.Unbounded
+        assertEquals(
+            listOf(
+                stale(50_000), stale(49_999), stale(49_998), stale(50_000), stale(50_000), stale(150_000),
+                u, u, u, u, u, u, stale(150_000), u, u,
+            ),
+            timed.agedReads(7, 150_000, *IntArray(bounds.size) { it + 1 }),
+        )
     }
 
     @Test

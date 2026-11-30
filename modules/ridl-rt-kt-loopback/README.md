@@ -24,7 +24,8 @@ from each local store's embedded catalog descriptor. Plain and coherent signal
 reads measure freshness against the store clock, using twice the period for a
 strict period and `max` for a range. Unpublished signals and signals without a
 staleness bound read as `Unbounded`. `FreshnessTest` ports the eleven cases in
-`crates/ridl-loopback/tests/freshness.rs`.
+`crates/ridl-loopback/tests/freshness.rs` and adds a Kotlin-only case that
+checks that a coherent read uses the same clock reading for all samples.
 
 ## Status
 
@@ -139,9 +140,21 @@ subscribe and call but not publish, raise, serve or take a claim. The refusals
 are `NodeError` and `AttachError`, as in Rust. The conformance module's
 `NodeTest` is `crates/ridl-loopback/tests/node.rs`, case for case, over the
 identity fixture's descriptor, which the pinned `ridl` builds byte for byte as
-the Rust tests read it. `NodeInternalTest`, here, holds the tests of `node.rs`
-itself and `missing_embedded_catalog_is_refused`, whose descriptor no
-`ridl build` writes, over the value `verify` returns.
+the Rust tests read it. `NodeInternalTest`, here, ports cases from
+`crates/ridl-loopback/src/node.rs` and includes
+`missing_embedded_catalog_is_refused`, whose descriptor no `ridl build` writes,
+over the value `verify` returns. The following `src/node.rs` cases are not in
+`NodeInternalTest`:
+
+- `node_store_reports_freshness_from_the_embedded_timings` is not ported yet
+  (#222). The existing cases cover the timing modes separately, not strict,
+  untimed and range members together across two clock advances.
+- `a_catalog_used_only_on_another_machine_gets_no_store` is not ported yet
+  (#222). The timing fixtures use one machine and do not exercise exclusion of a
+  catalog that is used only on a different machine.
+- `a_node_store_drops_an_event_past_the_max_of_its_descriptor_timing` is not
+  ported here. The event lifetime PR (#221) ports it with event expiry support.
+
 `fixture_catalog_constants_match_descriptor` has no Kotlin case:
 `ridl-rt-kt-conformance` has no identity constants.
 
