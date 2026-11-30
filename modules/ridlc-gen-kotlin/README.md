@@ -389,8 +389,9 @@ and `serve` and `serveAsync`; one descriptor object per interaction,
 the Rust one does, a command before its provider method runs and a query after.
 
 A service's inline shape gets no face. Since ridl 0.24 (driftsys/ridl#1487) the
-Rust backend emits the descriptor, the member descriptors, the size tables and
-the face for it, named by `Service.declared`; this plugin does not read
+Rust backend treats an inline shape as it treats a declared interface: under the
+same rules, it emits the descriptor, the member descriptors, the size tables and
+the face, named by `Service.declared`. This plugin does not read
 `Service.declared` yet, and skips an interface with no declared name.
 
 Since ridl 0.10 (driftsys/ridl#887) a face reads its encoding from its port:
