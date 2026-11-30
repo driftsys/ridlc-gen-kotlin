@@ -20,11 +20,13 @@ import ridl.rt.contract.Ordinal
 import ridl.rt.contract.StreamNo
 import ridl.rt.loopback.AttachError
 import ridl.rt.loopback.Attachment
+import ridl.rt.loopback.ClockSource
 import ridl.rt.loopback.Loopback
 import ridl.rt.loopback.Node
 import ridl.rt.loopback.NodeError
 import ridl.rt.port.Changed
 import ridl.rt.port.ClaimId
+import ridl.rt.port.Clock
 import ridl.rt.port.Interest
 import ridl.rt.port.RaiseError
 import ridl.rt.port.RawSample
@@ -32,6 +34,7 @@ import ridl.rt.port.ServeError
 import ridl.rt.port.SignalReader
 import ridl.rt.port.Watermark
 import ridl.rt.port.WriteError
+import ridl.rt.sample.Timestamp
 import ridl.rt.task.Waker
 import java.nio.ByteBuffer
 import java.nio.file.Files
@@ -106,6 +109,27 @@ class NodeTest {
     @Test
     fun `node catalogs follow local offers and maps`() {
         assertEquals(listOf("alpha", "beta", "mapped"), node().catalogs().map { it.name })
+    }
+
+    @Test
+    fun `a node with a clock source gives each store one`() {
+        var stores = 0
+        val n = Node.fromDescriptorWithClock(bytes, "Local") {
+            val stamp = Timestamp(++stores * 1_000L)
+            ClockSource.Supplied(object : Clock {
+                override fun now() = stamp
+            })
+        }
+        val alpha = catalog(n, "alpha")
+        val provider = n.attach(id(1), alpha)
+        val consumer = n.attach(id(3), alpha)
+        val beta = n.attach(id(3), catalog(n, "beta"))
+        assertEquals(3, stores)
+        assertEquals(provider.now(), consumer.now())
+        assertTrue(provider.now() != beta.now())
+        consumer.subscribe(iface, listOf(ord))
+        provider.raiseAt(iface, ord, bytes(9), null, provider.now())
+        assertEquals(provider.now(), consumer.next(out(8))!!.envelope.stamp)
     }
 
     @Test
@@ -405,6 +429,15 @@ class NodeTest {
             p.subscribe(iface, listOf(ord))
             assertThrows<RaiseError.NotOwner> { l.raise(iface, ord, bytes(9), null) }
             l.commit()
+            assertNull(p.next(out(8)))
+            unchanged(p)
+        }
+
+        @Test
+        fun `listener refuses raise at without side effects`() {
+            val (p, l) = listener()
+            p.subscribe(iface, listOf(ord))
+            assertThrows<RaiseError.NotOwner> { l.raiseAt(iface, ord, bytes(9), null, l.now()) }
             assertNull(p.next(out(8)))
             unchanged(p)
         }

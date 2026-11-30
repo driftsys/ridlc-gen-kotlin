@@ -11,7 +11,7 @@
 // | `ReaderHandle`  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake` | one publish waker per task per interface | any threads at once  |
 // | `WriterHandle`  | `SignalWriter`                                                                | none                                           | one thread at a time |
 // | `SourceHandle`  | `EventSource`                                                                 | `Event`, one waker                             | one thread at a time |
-// | `SinkHandle`    | `EventSink`                                                                   | none                                           | one thread at a time |
+// | `SinkHandle`    | `Clock`, `EventSink`, `EventRaiseAt`                                          | none                                           | one thread at a time |
 // | `CallerHandle`  | `Clock`, `Caller`                                                             | `Outcome` with each call, `Slot`               | one thread at a time |
 // | `HandlerHandle` | `Handler`                                                                     | `Claim`, one waker; one forget waker per claim | one thread at a time |
 //
@@ -61,7 +61,7 @@ import ridl.rt.port.Clock
 import ridl.rt.port.CoherentSignals
 import ridl.rt.port.Correlation
 import ridl.rt.port.Encoded
-import ridl.rt.port.EventSink
+import ridl.rt.port.EventRaiseAt
 import ridl.rt.port.EventSource
 import ridl.rt.port.FixedReader
 import ridl.rt.port.Handler
@@ -264,7 +264,7 @@ public class SourceHandle internal constructor(
 }
 
 /**
- * The `EventSink` port role. One sequence counter per event channel, as ridl
+ * The `EventSink` and `EventRaiseAt` port roles. One sequence counter per event channel, as ridl
  * §3.1 scopes the number: a counter per handle would show a consumer of some
  * of this sink's events a gap where nothing was lost.
  */
@@ -272,15 +272,23 @@ public class SinkHandle internal constructor(
     private val store: Store,
     override val catalog: CatalogRef,
     override val encoding: Encoding,
-) : Encoded, EventSink, Wakeable {
+) : Encoded, Clock, EventRaiseAt, Wakeable {
     private val seqs = TreeMap<Key, ULong>()
 
-    override fun raise(iface: InterfaceNo, ord: Ordinal, bytes: ByteBuffer, trace: TraceContext?) {
-        val key = Key(iface, ord)
-        val next = (seqs[key] ?: 0u) + 1u
-        val wakers = store.locked { raise(key, bytes.remainingBytes(), next, trace) }
-        // Before the wakes: a waker may raise again, and draws the number after this one.
-        seqs[key] = next
+    override fun now(): Timestamp = store.locked { now() }
+
+    override fun raise(iface: InterfaceNo, ord: Ordinal, bytes: ByteBuffer, trace: TraceContext?): Unit =
+        raise(Key(iface, ord), bytes, trace, null)
+
+    override fun raiseAt(iface: InterfaceNo, ord: Ordinal, bytes: ByteBuffer, trace: TraceContext?, stamp: Timestamp): Unit =
+        raise(Key(iface, ord), bytes, trace, stamp)
+
+    private fun raise(key: Key, bytes: ByteBuffer, trace: TraceContext?, stamp: Timestamp?) {
+        val wakers = store.locked {
+            raise(key, bytes, trace, stamp ?: now()) {
+                ((seqs[key] ?: 0u) + 1u).also { seqs[key] = it }
+            }
+        }
         wake(wakers)
     }
 

@@ -156,7 +156,7 @@ internal enum class CallKind(
  * The maps are sorted, as the Rust `BTreeMap`s are, so a commit applies its
  * staged changes and a scan reports its changes in one order on every run.
  */
-internal class Store {
+internal class Store(private val clock: ClockSource = ClockSource.Manual) {
     private class SignalEntry(
         val bytes: ByteArray,
         val envelope: Envelope,
@@ -339,13 +339,14 @@ internal class Store {
         }
     }
 
-    private var now = Timestamp(0)
+    private var lastNow = Timestamp(0)
     private val signals = TreeMap<Key, SignalEntry>()
     private val generations = TreeMap<InterfaceNo, ULong>()
     private val publishWakers = TreeMap<InterfaceNo, MutableList<PublishWake>>()
     private val fixed = TreeMap<Key, ByteArray>()
     private val sources = TreeMap<Int, SourceState>()
     private var nextSourceId = 0
+    private val lastEventStamp = TreeMap<Key, Timestamp>()
 
     /** The call table: `Loopback.SLOTS` slots and no byte budget (note F-9). */
     private val table = Table(Loopback.SLOTS, null)
@@ -413,12 +414,16 @@ internal class Store {
 
     // -- the clock ----------------------------------------------------------
 
-    fun now(): Timestamp = now
+    fun now(): Timestamp {
+        clock.read()?.let { lastNow = maxOf(lastNow, it) }
+        return lastNow
+    }
 
     fun advance(by: Duration) {
+        check(clock == ClockSource.Manual) { "`advance` moves the manual clock, and this runtime reads ${clock.description}" }
         require(by.micros >= 0) { "the clock advances forward: `by` is ${by.micros}" }
-        val sum = now.micros + by.micros
-        now = Timestamp(if (sum < now.micros) Long.MAX_VALUE else sum)
+        val sum = lastNow.micros + by.micros
+        lastNow = Timestamp(if (sum < lastNow.micros) Long.MAX_VALUE else sum)
     }
 
     // -- signals ------------------------------------------------------------
@@ -451,7 +456,7 @@ internal class Store {
      * channel published, taken from the writer's own counters.
      */
     fun commit(staged: TreeMap<Key, Staged>, seqs: MutableMap<Key, ULong>, wake: MutableList<Waker>) {
-        val stamp = now
+        val stamp = now()
         // A touch of a channel with no publication re-affirms nothing. It is
         // dropped before the generation advances, so a commit of only such
         // touches changes nothing at all.
@@ -591,16 +596,20 @@ internal class Store {
      * has its `Event` waker returned, whatever interface that waker was
      * registered under. Every copy carries the sender's [trace].
      *
-     * @throws RaiseError.TooLarge when it is longer than the event's limit, and
-     *   queues it for no source.
+     * The stamp check precedes the size check. Neither refusal records a
+     * stamp, draws a sequence number or queues an occurrence.
      */
-    fun raise(key: Key, bytes: ByteArray, seq: ULong, trace: TraceContext?): List<Waker> {
-        admit(key, Kind.Event, bytes.size, RaiseError::TooLarge)
-        val envelope = Envelope(now, seq)
+    fun raise(key: Key, bytes: ByteBuffer, trace: TraceContext?, stamp: Timestamp, seq: () -> ULong): List<Waker> {
+        val previous = lastEventStamp[key]
+        if (stamp > now() || (previous != null && stamp < previous)) throw RaiseError.InvalidStamp
+        admit(key, Kind.Event, bytes.remaining(), RaiseError::TooLarge)
+        val payload = bytes.remainingBytes()
+        val envelope = Envelope(stamp, seq())
+        lastEventStamp[key] = stamp
         val wake = mutableListOf<Waker>()
         for (state in sources.values) {
             if (key in state.subscribed) {
-                state.queue.addLast(QueuedEvent(key, bytes, envelope, trace))
+                state.queue.addLast(QueuedEvent(key, payload, envelope, trace))
                 state.waiter?.let(wake::add)
                 state.waiter = null
             }
@@ -642,7 +651,7 @@ internal class Store {
         admit(key, kind.kind, args.size, SendError::TooLarge)
         // No budget, so the reservation is not read.
         val c = table.insert(0u) ?: throw SendError.Busy
-        calls[Table.slot(c)] = CallEntry(c, caller, kind, key, args, Envelope(now, seq), trace, nextSent++)
+        calls[Table.slot(c)] = CallEntry(c, caller, kind, key, args, Envelope(now(), seq), trace, nextSent++)
         pending += c
         val wake = mutableListOf<Waker>()
         wakeHandlersServing(key, wake)

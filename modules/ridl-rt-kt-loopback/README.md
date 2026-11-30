@@ -10,7 +10,7 @@ queue, no IO; the Kotlin spelling of `crates/ridl-loopback` (docs/design.md §3,
 `Node`. The repository is licensed under the root [MIT License](../../LICENSE).
 
 `Loopback` is the aggregate handle a generated face is built over: it implements
-all fourteen port interfaces by delegating to six role handles, `ReaderHandle`,
+the port interfaces by delegating to six role handles, `ReaderHandle`,
 `WriterHandle`, `SourceHandle`, `SinkHandle`, `CallerHandle` and
 `HandlerHandle`, which `split()` hands out and `reader()`, `writer()` and the
 other factories add; `attach()` adds a second aggregate on the same store.
@@ -22,7 +22,7 @@ other factories add; `attach()` adds a second aggregate on the same store.
 
 Stage K1c. The port contract tests any runtime can run are the suite of
 [`ridl-rt-kt-conformance`](../ridl-rt-kt-conformance/README.md), which
-`ConformanceTest` runs over this runtime, all 128, the opt-in claim-forget arm
+`ConformanceTest` runs over this runtime, all 135, the opt-in claim-forget arm
 included, because the loopback overrides both claim-forget methods
 (driftsys/ridlc-gen-kotlin#167). `PortsTest` is what stays in
 `crates/ridl-loopback/tests/ports.rs` on ridl `main`, the tests only this
@@ -34,6 +34,22 @@ The store keeps one registration per task per interface. A commit removes the
 registrations for the interfaces it publishes and wakes them after releasing the
 store monitor. `SignalWakeTest` follows
 `crates/ridl-loopback/tests/signal_wake.rs` case for case.
+
+ridl 0.24.0 adds `EventRaiseAt` to `SinkHandle`, `Loopback` and `Attachment`.
+The store compares stamps before checking the size limit and records the last
+accepted stamp per `(iface, ord)` across all sinks. Both raise methods update
+that history, while sequence numbers remain per sink and event. A listener
+cannot raise events with either method. `ConformanceTest` runs the seven
+`raiseAtSuite` cases with the default manual clock and again after advancing it.
+
+The default clock starts at zero and moves only through `advance`.
+`Loopback.withClock` builds a FlatBuffers runtime with a manual clock, the
+system clock in TAI microseconds (UTC plus 37 seconds), or a supplied `Clock`.
+`advance` rejects non-manual sources. Each store clamps readings to its last
+time, and reads a supplied clock under the store monitor; the clock must not
+call back into the runtime. `Node.fromDescriptorWithClock` calls a clock factory
+once per catalog store. On Android, the system source uses `java.time.Instant`,
+which requires API level 26 or core library desugaring.
 
 driftsys/ridlc-gen-kotlin#5 adds the `Wakeable` of ridl `main` (story E11.16, as
 c2543c2 left it). Every handle is `Wakeable`, and stores one waker per kind of
@@ -133,8 +149,13 @@ itself and `missing_embedded_catalog_is_refused`, whose descriptor no
   twin does not make every node accept one. Here a node from
   `Node.fromDescriptor` refuses a twin and the listener with `UnknownInstance`,
   as a Rust node without the feature does, and `Node.debugFromDescriptor`, which
-  needs the `@DebugIdentity` opt-in, makes a node that takes them. A Boolean
-  would not need the opt-in.
+  needs the `@DebugIdentity` opt-in, makes a node that takes them.
+  `Node.debugFromDescriptorWithClock` is the corresponding factory for a
+  supplied clock source. A Boolean would not need the opt-in.
+- **Clock sources do not change freshness or event expiry.** Kotlin does not
+  load member timing from the descriptor. Signal reads remain unbounded and
+  pending events do not expire, even on a clock that advances by itself. The
+  clock is used for envelope stamps and `raiseAt` validation.
 - **`Attachment` is `AutoCloseable`.** `close()` is the Rust drop: it closes the
   attachment's handles, which returns its handler's claims and wakes another
   serving handler, then releases the identity, so a waker woken by that close
