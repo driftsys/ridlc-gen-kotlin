@@ -22,12 +22,18 @@ other factories add; `attach()` adds a second aggregate on the same store.
 
 Stage K1c. The port contract tests any runtime can run are the suite of
 [`ridl-rt-kt-conformance`](../ridl-rt-kt-conformance/README.md), which
-`ConformanceTest` runs over this runtime, all 123 (driftsys/ridlc-gen-kotlin#8),
-the opt-in claim-forget arm included, because the loopback overrides both
-claim-forget methods (driftsys/ridlc-gen-kotlin#167). `PortsTest` is what stays
-in `crates/ridl-loopback/tests/ports.rs` on ridl `main`, the tests only this
+`ConformanceTest` runs over this runtime, all 128, the opt-in claim-forget arm
+included, because the loopback overrides both claim-forget methods
+(driftsys/ridlc-gen-kotlin#167). `PortsTest` is what stays in
+`crates/ridl-loopback/tests/ports.rs` on ridl `main`, the tests only this
 runtime can express, each for the reason that file gives, plus the JVM-specific
 tests below.
+
+ridl 0.24.0 adds `SignalWake` to `ReaderHandle`, `Loopback` and `Attachment`.
+The store keeps one registration per task per interface. A commit removes the
+registrations for the interfaces it publishes and wakes them after releasing the
+store monitor. `SignalWakeTest` follows
+`crates/ridl-loopback/tests/signal_wake.rs` case for case.
 
 driftsys/ridlc-gen-kotlin#5 adds the `Wakeable` of ridl `main` (story E11.16, as
 c2543c2 left it). Every handle is `Wakeable`, and stores one waker per kind of
@@ -113,6 +119,10 @@ itself and `missing_embedded_catalog_is_refused`, whose descriptor no
 
 ## Where the code departs from the Rust loopback
 
+- **Publish waker tests count wakes, not references.** Kotlin uses the same
+  `Waker` object where Rust clones a waker for the same task. The JVM does not
+  expose Rust's `Arc` reference counts, so the duplicate and cancellation tests
+  check which wakes occur.
 - **Threading.** The Rust handles are `Send`, and the reader is also `Sync`,
   proved at compile time. Here every store access is under one monitor, so the
   reader handle is safe from any thread; the other five hold unsynchronized

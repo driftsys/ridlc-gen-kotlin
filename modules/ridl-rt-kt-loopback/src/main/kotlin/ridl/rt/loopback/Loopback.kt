@@ -28,6 +28,7 @@ import ridl.rt.port.Pull
 import ridl.rt.port.RawOccurrence
 import ridl.rt.port.RawSample
 import ridl.rt.port.ScannableSignals
+import ridl.rt.port.SignalWake
 import ridl.rt.port.SignalWriter
 import ridl.rt.port.StreamCaller
 import ridl.rt.port.StreamHandler
@@ -41,7 +42,7 @@ import java.nio.ByteBuffer
 
 /** The six role handles of one runtime, as [Loopback.split] hands them out, each carrying the runtime's encoding. */
 public class Handles internal constructor(
-    /** `Attached`, `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals` and `Wakeable`. */
+    /** `Attached`, `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake` and `Wakeable`. */
     public val reader: ReaderHandle,
     /** `SignalWriter` and `Wakeable`. */
     public val writer: WriterHandle,
@@ -101,7 +102,7 @@ public class Loopback private constructor(
     override val encoding: Encoding,
     private val store: Store,
 ) : Encoded, Clock, SignalWriter, EventSource, EventSink, StreamCaller, StreamHandler, FixedReader, ScannableSignals,
-    CoherentSignals, Wakeable {
+    CoherentSignals, SignalWake, Wakeable {
     /**
      * A runtime over a new, empty store, whose ports carry [encoding]:
      * FlatBuffers unless another is named. `Loopback::new`, and
@@ -253,6 +254,10 @@ public class Loopback private constructor(
         out: ByteBuffer,
         samples: Array<RawSample?>,
     ): Int = handles.reader.readCoherent(iface, ords, out, samples)
+
+    override fun wakeOnPublish(iface: InterfaceNo, waker: Waker): Unit = handles.reader.wakeOnPublish(iface, waker)
+
+    override fun cancelPublishWake(iface: InterfaceNo, waker: Waker): Unit = handles.reader.cancelPublishWake(iface, waker)
 
     override fun set(iface: InterfaceNo, ord: Ordinal, bytes: ByteBuffer): Unit = handles.writer.set(iface, ord, bytes)
 

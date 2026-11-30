@@ -26,6 +26,7 @@ import ridl.rt.port.RawSample
 import ridl.rt.port.ScannableSignals
 import ridl.rt.port.ServeError
 import ridl.rt.port.SignalReader
+import ridl.rt.port.SignalWake
 import ridl.rt.port.SignalWriter
 import ridl.rt.port.Wakeable
 import ridl.rt.port.Watermark
@@ -54,7 +55,7 @@ public class Attachment internal constructor(
     ports: Handles,
     private val reservation: Reservation,
     private val listener: Boolean,
-) : Encoded, Clock, SignalReader, FixedReader, ScannableSignals, CoherentSignals, SignalWriter, EventSource, EventSink,
+) : Encoded, Clock, SignalReader, FixedReader, ScannableSignals, CoherentSignals, SignalWake, SignalWriter, EventSource, EventSink,
     Caller, Handler, Wakeable, AutoCloseable {
     private var held: Handles? = ports
 
@@ -79,6 +80,10 @@ public class Attachment internal constructor(
 
     override fun readCoherent(iface: InterfaceNo, ords: List<Ordinal>, out: ByteBuffer, samples: Array<RawSample?>): Int =
         ports.reader.readCoherent(iface, ords, out, samples)
+
+    override fun wakeOnPublish(iface: InterfaceNo, waker: Waker): Unit = ports.reader.wakeOnPublish(iface, waker)
+
+    override fun cancelPublishWake(iface: InterfaceNo, waker: Waker): Unit = ports.reader.cancelPublishWake(iface, waker)
 
     override fun set(iface: InterfaceNo, ord: Ordinal, bytes: ByteBuffer) {
         val ports = ports

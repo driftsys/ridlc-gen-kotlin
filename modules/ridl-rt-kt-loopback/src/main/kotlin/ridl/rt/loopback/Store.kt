@@ -338,6 +338,7 @@ internal class Store {
     private var now = Timestamp(0)
     private val signals = TreeMap<Key, SignalEntry>()
     private val generations = TreeMap<InterfaceNo, ULong>()
+    private val publishWakers = TreeMap<InterfaceNo, MutableList<Waker>>()
     private val fixed = TreeMap<Key, ByteArray>()
     private val sources = TreeMap<Int, SourceState>()
     private var nextSourceId = 0
@@ -445,7 +446,7 @@ internal class Store {
      * and one timestamp per interface touched, and one sequence number per
      * channel published, taken from the writer's own counters.
      */
-    fun commit(staged: TreeMap<Key, Staged>, seqs: MutableMap<Key, ULong>) {
+    fun commit(staged: TreeMap<Key, Staged>, seqs: MutableMap<Key, ULong>, wake: MutableList<Waker>) {
         val stamp = now
         // A touch of a channel with no publication re-affirms nothing. It is
         // dropped before the generation advances, so a commit of only such
@@ -453,6 +454,7 @@ internal class Store {
         staged.entries.removeIf { (key, op) -> op is Staged.Touch && key !in signals }
         for (iface in staged.keys.map { it.iface }.toSortedSet()) {
             generations[iface] = (generations[iface] ?: 0u) + 1u
+            publishWakers.remove(iface)?.let { wake.addAll(it) }
         }
         for ((key, op) in staged) {
             val seq = (seqs[key] ?: 0u) + 1u
@@ -469,6 +471,17 @@ internal class Store {
             signals[key] = SignalEntry(bytes, Envelope(stamp, seq), provenance, generations.getValue(key.iface))
         }
         staged.clear()
+    }
+
+    fun wakeOnPublish(iface: InterfaceNo, waker: Waker) {
+        val stored = publishWakers.getOrPut(iface) { mutableListOf() }
+        if (stored.none { it === waker }) stored.add(waker)
+    }
+
+    fun cancelPublishWake(iface: InterfaceNo, waker: Waker) {
+        val stored = publishWakers[iface] ?: return
+        stored.removeIf { it === waker }
+        if (stored.isEmpty()) publishWakers.remove(iface)
     }
 
     fun generation(iface: InterfaceNo): ULong = generations[iface] ?: 0u

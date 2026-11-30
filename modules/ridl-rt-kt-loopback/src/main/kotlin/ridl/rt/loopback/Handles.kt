@@ -8,7 +8,7 @@
 //
 // | Handle          | Port roles beside `Attached` and `Wakeable`                                   | Kinds of key it stores                         | Threading            |
 // | --------------- | ----------------------------------------------------------------------------- | ---------------------------------------------- | -------------------- |
-// | `ReaderHandle`  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals` | none                                           | any threads at once  |
+// | `ReaderHandle`  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake` | one publish waker per task per interface | any threads at once  |
 // | `WriterHandle`  | `SignalWriter`                                                                | none                                           | one thread at a time |
 // | `SourceHandle`  | `EventSource`                                                                 | `Event`, one waker                             | one thread at a time |
 // | `SinkHandle`    | `EventSink`                                                                   | none                                           | one thread at a time |
@@ -74,6 +74,7 @@ import ridl.rt.port.ReadError
 import ridl.rt.port.ScannableSignals
 import ridl.rt.port.SettleError
 import ridl.rt.port.SignalReader
+import ridl.rt.port.SignalWake
 import ridl.rt.port.SignalWriter
 import ridl.rt.port.StreamCaller
 import ridl.rt.port.StreamHandler
@@ -111,14 +112,14 @@ private inline fun <T> Store.waking(block: Store.(MutableList<Waker>) -> T): T {
 
 /**
  * The read-only port roles: `Attached`, `Clock`, `SignalReader`,
- * `FixedReader`, and the two signal extensions. Safe to share between
+ * `FixedReader`, and the three signal extensions. Safe to share between
  * threads, so a face that needs only `SignalReader` can be built over it.
  */
 public class ReaderHandle internal constructor(
     private val store: Store,
     override val catalog: CatalogRef,
     override val encoding: Encoding,
-) : Encoded, Clock, SignalReader, FixedReader, ScannableSignals, CoherentSignals, Wakeable {
+) : Encoded, Clock, SignalReader, FixedReader, ScannableSignals, CoherentSignals, SignalWake, Wakeable {
     override fun now(): Timestamp = store.locked { now() }
 
     /** Wakes every key at once: no role of this handle observes one. */
@@ -144,6 +145,10 @@ public class ReaderHandle internal constructor(
         out: ByteBuffer,
         samples: Array<RawSample?>,
     ): Int = store.locked { readCoherent(iface, ords, out, samples) }
+
+    override fun wakeOnPublish(iface: InterfaceNo, waker: Waker): Unit = store.locked { wakeOnPublish(iface, waker) }
+
+    override fun cancelPublishWake(iface: InterfaceNo, waker: Waker): Unit = store.locked { cancelPublishWake(iface, waker) }
 }
 
 /**
@@ -182,7 +187,7 @@ public class WriterHandle internal constructor(
     }
 
     override fun commit() {
-        store.locked { commit(staged, seqs) }
+        wake(store.wakeList { commit(staged, seqs, it) })
     }
 
     /** Wakes every key at once: no role of this handle observes one. */
