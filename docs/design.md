@@ -327,6 +327,13 @@ does. The Rust module is written from the system itself; a plugin request
 carries only the section, which is absent when the build selects no deployment,
 and the plugin then writes no file.
 
+**Component attach tables.** When descriptors are generated, the component's
+Pascal-case object in `Instances.kt` describes the interfaces it offers or
+requires in that package (#209). It uses `ridl.rt.attach` for catalog and
+interface rows and `PortSource`. The component object's named bind methods
+expose only the declared interfaces and roles. The plugin README records the
+differences from Rust's crate-wide tables and generic binds.
+
 ## 5. The face
 
 **One Kotlin file per package, `Faces.kt`, mirroring ADR-0023 and

@@ -49,9 +49,9 @@ object Generator {
         // with a warning, and the rest of the package is still generated.
         // With no encoding named, the package is its types alone (#83): the
         // codec and the face, which calls it, are generated per encoding.
-        // The instance constants of the system, whatever the encodings (#137).
-        val instances = InstancesEmitter(if (request.hasDeployment()) request.deployment else null, options.kotlinPackage).emit()
+        val deployment = if (request.hasDeployment()) request.deployment else null
         if (options.encodings.isEmpty()) {
+            val instances = InstancesEmitter(deployment, options.kotlinPackage).emit()
             val types = TypesEmitter(request.model, options).emit()
             val errors = types.errors + instances.errors
             if (errors.isNotEmpty()) return failure(errors)
@@ -74,6 +74,7 @@ object Generator {
         ).toMap()
         val codecs = coded.values.toList()
         val faces = FacesEmitter(request.model, options, links).emit()
+        val instances = InstancesEmitter(deployment, options.kotlinPackage, request.model, faces.attachOutputs).emit()
         val errors = types.errors + codecs.flatMap { it.errors } + faces.errors + instances.errors
         if (errors.isNotEmpty()) return failure(errors)
         val transcode = transcode(request, options, coded)

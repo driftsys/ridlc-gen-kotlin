@@ -94,6 +94,40 @@ class InstancesEmitterTest {
     }
 
     @Test
+    fun `attach rows merge roles across placements and use descriptor number order`() {
+        fun key(catalog: String, number: Int, name: String) = DeploymentOuterClass.InterfaceKey.newBuilder()
+            .setCatalog(catalog).setNumber(number).setName(name).build()
+        val offered = key("veh.adas", 9, "Drive")
+        val both = key("veh.adas", 4, "Status")
+        val other = key("veh.other", 4, "Status")
+        val request = request(
+            listOf(Placed("veh.adas.HTTPServer", "primary", 0), Placed("veh.adas.HTTPServer", "backup", 0)),
+            "encodings" to "flatbuffers",
+            "kotlin-package" to "example.override",
+        ).toBuilder()
+        request.modelBuilder.catalogBuilder.setPackage("veh.adas")
+        for (key in listOf(offered, both)) {
+            request.modelBuilder.addInterfaces(
+                ModelOuterClass.Interface.newBuilder().setNumber(key.number).setDeclared(
+                    ModelOuterClass.Spellings.newBuilder().setDeclared(key.name).setCamel(key.name),
+                ),
+            )
+        }
+        request.deploymentBuilder.getInstancesBuilder(0).addOffers(offered).addOffers(both).addRequires(other)
+        request.deploymentBuilder.getInstancesBuilder(1).addOffers(offered).addRequires(both)
+        val response = Generator.generate(request.build())
+        assertEquals(emptyList<String>(), response.diagnosticsList.map { it.message })
+        val text = response.filesList.single { it.path == "example/override/Instances.kt" }.text
+        assertEquals(1, Regex("object HttpServer : Component").findAll(text).count(), text)
+        assertTrue("const val" !in text, text)
+        val first = text.indexOf("InterfaceUse.of(Status, Role.Both)")
+        val second = text.indexOf("InterfaceUse.of(Drive, Role.Provided)")
+        assertTrue(first >= 0 && second > first, text)
+        assertTrue("source.producer(Drive)" in text && "source.consumer(Status.catalog)" in text, text)
+        assertTrue("consumerPortDrive" !in text, text)
+    }
+
+    @Test
     fun `a component named like its parent keeps both segments`() {
         val text = generated(listOf(Placed("veh.adas.Adas", "Unit", 1), Placed("veh.adas.Cruise", "Unit", 2)))
             .getValue("veh/adas/Instances.kt")
