@@ -34,13 +34,13 @@ class EventLifetimeTest {
     private val open = Ordinal(3u)
     private val strict = Ordinal(4u)
     private val max = Duration(100_000)
-    private val descriptor = object : Interface {
+    private fun descriptor(timedMax: Duration) = object : Interface {
         override val catalog = this@EventLifetimeTest.catalog
         override val number = iface
         override val provisional = false
         override val name = "Events"
         override val members = listOf(
-            event(timed, Timing(TimingMode.Range, null, max)),
+            event(timed, Timing(TimingMode.Range, null, timedMax)),
             event(untimed, null),
             event(open, Timing(TimingMode.Range, Duration(20_000), null)),
             event(strict, Timing(TimingMode.StrictPeriodic, max, max)),
@@ -52,8 +52,8 @@ class EventLifetimeTest {
     private fun event(ord: Ordinal, timing: Timing?) =
         Member(ord, Kind.Event, "e", timing, emptyList(), emptyList())
 
-    private fun runtime(clock: ClockSource = ClockSource.Manual) = Loopback.withClock(catalog, clock).apply {
-        register(descriptor)
+    private fun runtime(clock: ClockSource = ClockSource.Manual, timedMax: Duration = max) = Loopback.withClock(catalog, clock).apply {
+        register(descriptor(timedMax))
         subscribe(iface, listOf(timed, untimed, open, strict))
     }
 
@@ -76,6 +76,19 @@ class EventLifetimeTest {
 
     @Test
     fun `an expired occurrence leaves a gap in seq`() {
+        val rt = runtime()
+        val out = ByteBuffer.allocate(4)
+        rt.raise(iface, timed, bytes(1), null)
+        rt.advance(Duration(50_000))
+        rt.raise(iface, timed, bytes(2), null)
+        rt.advance(Duration(70_000))
+        assertEquals(2uL, rt.next(out)!!.envelope.seq)
+        assertEquals(2.toByte(), out.get(0))
+        assertNull(rt.next(out))
+    }
+
+    @Test
+    fun `the sequence tracker reports a lost occurrence after expiry`() {
         val rt = runtime()
         val tracker = EventSeqTracker(1)
         val out = ByteBuffer.allocate(4)
@@ -155,7 +168,7 @@ class EventLifetimeTest {
     }
 
     @Test
-    fun `the age is measured from the stamp not from enqueue`() {
+    fun `the age is measured from the stamp not from the enqueue`() {
         val rt = runtime()
         rt.advance(Duration(200_000))
         rt.raiseAt(iface, timed, bytes(1), null, Timestamp(50_000))
@@ -163,6 +176,19 @@ class EventLifetimeTest {
         val out = ByteBuffer.allocate(4)
         assertEquals(2uL, rt.next(out)!!.envelope.seq)
         assertEquals(2.toByte(), out.get(0))
+    }
+
+    @Test
+    fun `every source subscribed to the event drops its expired occurrence`() {
+        val rt = runtime()
+        rt.source().use { second ->
+            second.subscribe(iface, listOf(timed))
+            rt.raise(iface, timed, bytes(1), null)
+            rt.advance(Duration(100_001))
+            val out = ByteBuffer.allocate(4)
+            assertNull(rt.next(out))
+            assertNull(second.next(out))
+        }
     }
 
     @Test
@@ -195,7 +221,7 @@ class EventLifetimeTest {
     }
 
     @Test
-    fun `a live occurrence wakes a waiter at registration`() {
+    fun `a live occurrence waiting wakes a waiter at registration`() {
         val rt = runtime()
         rt.raise(iface, timed, bytes(1), null)
         var wakes = 0
@@ -249,5 +275,16 @@ class EventLifetimeTest {
         rt.raise(iface, timed, bytes(2), null)
         now += 100_001
         assertNull(rt.next(ByteBuffer.allocate(4)))
+    }
+
+    @Test
+    fun `the maximum time to live keeps an occurrence whose age saturates`() {
+        val rt = runtime(timedMax = Duration(Long.MAX_VALUE))
+        rt.advance(Duration(1))
+        rt.raiseAt(iface, timed, bytes(1), null, Timestamp(Long.MIN_VALUE))
+        val out = ByteBuffer.allocate(4)
+        assertEquals(1uL, rt.next(out)!!.envelope.seq)
+        assertEquals(1.toByte(), out.get(0))
+        assertNull(rt.next(out))
     }
 }
