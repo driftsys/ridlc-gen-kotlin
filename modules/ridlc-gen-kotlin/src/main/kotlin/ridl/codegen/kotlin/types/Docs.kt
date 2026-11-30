@@ -26,6 +26,7 @@ import ridl.codegen.v1.ModelOuterClass.Param
 import ridl.codegen.v1.ModelOuterClass.PrimitiveType
 import ridl.codegen.v1.ModelOuterClass.Rule
 import ridl.codegen.v1.ModelOuterClass.ScalarClass
+import ridl.codegen.v1.ModelOuterClass.Service
 import ridl.codegen.v1.ModelOuterClass.Visibility
 
 /** The doc fields of one carrier in the model. */
@@ -48,6 +49,8 @@ internal class DocParts(
         fun of(c: Arm): DocParts = DocParts(c.doc, c.linksList, c.seeList, c.sinceList, c.rulesList)
 
         fun of(c: Interface): DocParts = DocParts(c.doc, c.linksList, c.seeList, c.sinceList, c.rulesList)
+
+        fun of(c: Service): DocParts = DocParts(c.doc, c.linksList, c.seeList, c.sinceList, c.rulesList)
 
         fun of(c: Interaction): DocParts = DocParts(c.doc, c.linksList, c.seeList, c.sinceList, c.rulesList)
 
@@ -126,10 +129,10 @@ internal class Links(private val model: Model, private val pkg: String, private 
             return memberName(declaration, member.removePrefix("."))?.let { "$type.$it" }
         }
         for ((index, iface) in model.interfacesList.withIndex()) {
-            if (!iface.hasDeclared()) continue
-            val member = rest(target, "$source.${iface.declared.declared}") ?: continue
-            if (index !in faced || iface.visibility == Visibility.VISIBILITY_INTERNAL) return null
-            val name = iface.declared.camel
+            if (index !in faced || iface.visibility == Visibility.VISIBILITY_INTERNAL) continue
+            val spellings = model.shapeName(iface).spellings
+            val member = rest(target, "$source.${spellings.declared}") ?: continue
+            val name = spellings.camel
             if (member.isEmpty()) return "$pkg.$name"
             val interaction = iface.slotsList.filter { it.hasInteraction() }.map { it.interaction }
                 .firstOrNull { it.name.declared == member.removePrefix(".") } ?: return null

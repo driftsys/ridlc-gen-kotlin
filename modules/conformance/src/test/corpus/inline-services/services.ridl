@@ -1,0 +1,31 @@
+package inline.services
+
+/// A level as a percentage.
+type Level : integer [0..100]
+
+/// Reports the current level.
+interface Status {
+  /// The current level.
+  signal level : Level @10ms
+}
+
+/// Exposes the status interface.
+service Monitor : Status
+
+/// The panel's interaction contract.
+service ControlPanel {
+  /// The current level.
+  signal level : Level @10ms
+  /// An alert for a level outside the limits.
+  event alert : Level @[100ms..1s]
+  /// Sets the lower and upper limits.
+  command setLimits(low: Level, high: Level) @[..1s]
+  /// Reads the current level.
+  query readLevel(previous: Level): Level @[..1s]
+}
+
+/// Supplies the calibration baseline.
+service Calibration {
+  /// The configured baseline.
+  fixed baseline : Level
+}

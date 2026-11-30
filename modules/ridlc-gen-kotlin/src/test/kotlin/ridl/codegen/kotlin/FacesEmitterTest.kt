@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import ridl.codegen.kotlin.types.EmittedFaces
 import ridl.codegen.kotlin.types.FacesEmitter
+import ridl.codegen.kotlin.types.Links
 import com.google.protobuf.ByteString
 import ridl.codegen.v1.ModelOuterClass.AbsentCause
 import ridl.codegen.v1.ModelOuterClass.Catalog
@@ -35,6 +36,7 @@ import ridl.codegen.v1.ModelOuterClass.SizeAbsent
 import ridl.codegen.v1.ModelOuterClass.SizeState
 import ridl.codegen.v1.ModelOuterClass.Scalar
 import ridl.codegen.v1.ModelOuterClass.ScalarClass
+import ridl.codegen.v1.ModelOuterClass.Service
 import ridl.codegen.v1.ModelOuterClass.Shape
 import ridl.codegen.v1.ModelOuterClass.SignalShape
 import ridl.codegen.v1.ModelOuterClass.StreamForm
@@ -46,6 +48,7 @@ import ridl.codegen.v1.ModelOuterClass.Spellings
 import ridl.codegen.v1.ModelOuterClass.Type
 import ridl.codegen.v1.ModelOuterClass.TupleRef
 import ridl.codegen.v1.ModelOuterClass.TypeRef
+import ridl.codegen.v1.ModelOuterClass.Visibility
 import ridl.codegen.v1.ModelOuterClass.Fallible
 import ridl.codegen.v1.ModelOuterClass.FbRoot
 import ridl.codegen.v1.ModelOuterClass.FbUnbounded
@@ -827,5 +830,100 @@ class FacesEmitterTest {
         val response = Generator.generate(request)
         assertEquals(emptyList<String>(), response.diagnosticsList.map { it.message })
         assertTrue("kt/demo/Faces.kt" in response.filesList.map { it.path }, response.toString())
+    }
+
+    private fun inlinePanel() = Interface.newBuilder()
+        .setService(DottedName.newBuilder().setDotted("instances.Panel"))
+        .setInlineOfService(1).setNumber(1).addSlots(command(1, "set", "Set"))
+
+    private fun panelModel() = demo().addDeclarations(scalar("Level"))
+        .addServices(Service.newBuilder().setDeclared(spelled("Monitor")).addInterfaceRefs("Drive"))
+        .addServices(
+            Service.newBuilder()
+                .setDeclared(spelled("control_panel").toBuilder().setSnake("control_panel").setCamel("ControlPanel"))
+                .setDoc("Controls the panel.").addSince("1.0").setInlineShape(0),
+        ).addInterfaces(inlinePanel())
+
+    private fun faceResponse(model: Model.Builder) = Generator.generate(
+        Plugin.CodegenRequest.newBuilder().setSchema(SCHEMA)
+            .addOptions(Plugin.BackendOption.newBuilder().setKey("encodings").setValue("flatbuffers"))
+            .setModel(model).build(),
+    )
+
+    @Test
+    fun `an inline face uses the indexed service's spellings and docs`() {
+        val model = panelModel().build()
+        val faced = FacesEmitter(model, options).faced()
+        val links = Links(model, options.kotlinPackage, faced)
+        assertEquals("kt.demo.ControlPanelClient.set", links.path("kt.demo.control_panel.set"))
+        val text = checkNotNull(FacesEmitter(model, options, links).emit().text)
+        for (part in listOf(
+            "object ControlPanel : Interface", "val name: String = \"control_panel\"",
+            "object ControlPanelSet", "class ControlPanelClient", "interface ControlPanelProvider",
+            "Controls the panel.", "@since 1.0",
+        )) {
+            assertTrue(part in text, "missing $part\n$text")
+        }
+    }
+
+    @Test
+    fun `an internal inline shape has internal descriptors but no face`() {
+        val model = panelModel()
+        model.getInterfacesBuilder(0).setVisibility(Visibility.VISIBILITY_INTERNAL)
+        assertTrue(FacesEmitter(model.build(), options).faced().isEmpty())
+        val text = checkNotNull(FacesEmitter(model.build(), options).emit().text)
+        assertTrue("internal object ControlPanel : Interface" in text, text)
+        assertTrue("internal object ControlPanelSet" in text, text)
+        assertFalse("ControlPanelClient" in text, text)
+    }
+
+    @Test
+    fun `an inline shape with only an unsupported stream has untyped descriptors but no face`() {
+        val model = panelModel()
+        val member = model.getInterfacesBuilder(0).getSlotsBuilder(0).interactionBuilder
+        for (number in 1..2) {
+            member.addStreams(StreamShape.newBuilder().setNo(number).setForm(StreamForm.STREAM_FORM_ELEMENTS).setElement(level))
+            member.commandBuilder.addParams(
+                Param.newBuilder().setName(spelled("stream$number")).setType(Type.newBuilder().setStream(StreamType.newBuilder().setNamed(level))),
+            )
+        }
+        val text = checkNotNull(FacesEmitter(model.build(), options).emit().text)
+        assertTrue("object ControlPanelSet : Interaction" in text, text)
+        assertFalse("ControlPanelClient" in text, text)
+        assertFalse("ControlPanelProvider" in text, text)
+    }
+
+    @Test
+    fun `malformed inline shapes fail generation even when internal`() {
+        val cases = listOf(
+            panelModel().apply { getInterfacesBuilder(0).clearInlineOfService() } to "has no `inline_of_service`",
+            panelModel().apply { getInterfacesBuilder(0).setInlineOfService(-1) } to "4294967295 is out of range",
+            panelModel().apply { getServicesBuilder(1).clearDeclared() } to "has no `declared` spelling",
+        )
+        for ((model, detail) in cases) {
+            model.getInterfacesBuilder(0).setVisibility(Visibility.VISIBILITY_INTERNAL)
+            val response = faceResponse(model)
+            assertEquals(0, response.filesCount)
+            val error = response.diagnosticsList.single()
+            assertEquals(Plugin.DiagnosticSeverity.DIAGNOSTIC_SEVERITY_ERROR, error.severity)
+            assertTrue(error.message.startsWith("$PLUGIN: malformed codegen model:") && detail in error.message, error.message)
+        }
+    }
+
+    @Test
+    fun `inline descriptors claim their package names alongside declarations and interfaces`() {
+        val cases = listOf(
+            panelModel().addDeclarations(scalar("ControlPanelSet")) to "member `set` of service `control_panel`",
+            panelModel().addInterfaces(inlinePanel().clearInlineOfService().setDeclared(spelled("ControlPanel")).setNumber(2)) to
+                "descriptor of interface `ControlPanel`",
+        )
+        for ((model, source) in cases) {
+            val response = faceResponse(model)
+            assertEquals(0, response.filesCount)
+            assertTrue(response.diagnosticsList.any {
+                it.severity == Plugin.DiagnosticSeverity.DIAGNOSTIC_SEVERITY_ERROR &&
+                    "is generated twice" in it.message && source in it.message && "service `control_panel`" in it.message
+            }, response.toString())
+        }
     }
 }

@@ -7,11 +7,13 @@ import ridl.codegen.kotlin.types.EmittedTypes
 import ridl.codegen.kotlin.types.FacesEmitter
 import ridl.codegen.kotlin.types.InstancesEmitter
 import ridl.codegen.kotlin.types.Links
+import ridl.codegen.kotlin.types.MalformedShape
 import ridl.codegen.kotlin.types.PodbufCodecEmitter
 import ridl.codegen.kotlin.types.Proto3CodecEmitter
 import ridl.codegen.kotlin.types.TranscodeEmitter
 import ridl.codegen.kotlin.types.TypesEmitter
 import ridl.codegen.kotlin.types.collisions
+import ridl.codegen.kotlin.types.shapeName
 import ridl.codegen.v1.Plugin.Diagnostic
 import ridl.codegen.v1.Plugin.DiagnosticSeverity
 import ridl.codegen.v1.Plugin.GeneratedFile
@@ -37,6 +39,11 @@ object Generator {
         val options = when (val parsed = Options.parse(request)) {
             is Options.Parsed.Refused -> return failure(parsed.messages)
             is Options.Parsed.Ok -> parsed.options
+        }
+        try {
+            request.model.interfacesList.forEach { request.model.shapeName(it) }
+        } catch (error: MalformedShape) {
+            return failure("$PLUGIN: ${error.message}")
         }
         // Step 4: the files. An interface the face cannot carry is skipped
         // with a warning, and the rest of the package is still generated.
