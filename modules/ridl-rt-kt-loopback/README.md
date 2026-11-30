@@ -46,10 +46,12 @@ The default clock starts at zero and moves only through `advance`.
 `Loopback.withClock` builds a FlatBuffers runtime with a manual clock, the
 system clock in TAI microseconds (UTC plus 37 seconds), or a supplied `Clock`.
 `advance` rejects non-manual sources. Each store clamps readings to its last
-time, and reads a supplied clock under the store monitor; the clock must not
-call back into the runtime. `Node.fromDescriptorWithClock` calls a clock factory
-once per catalog store. On Android, the system source uses `java.time.Instant`,
-which requires API level 26 or core library desugaring.
+time and reads a supplied clock under the store monitor. The supplied clock's
+`now()` must be cheap and must not block, throw, or call back into the runtime.
+An exception from it is a programming error that can leave the loopback in an
+unusable state. `Node.fromDescriptorWithClock` calls a clock factory once per
+catalog store. On Android, the system source uses `java.time.Instant`, which
+requires API level 26 or core library desugaring.
 
 driftsys/ridlc-gen-kotlin#5 adds the `Wakeable` of ridl `main` (story E11.16, as
 c2543c2 left it). Every handle is `Wakeable`, and stores one waker per kind of

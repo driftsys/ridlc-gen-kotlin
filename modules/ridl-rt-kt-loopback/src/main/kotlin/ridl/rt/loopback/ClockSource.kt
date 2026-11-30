@@ -16,7 +16,12 @@ public sealed class ClockSource(internal val description: String) {
     /** The system clock, converted from UTC to TAI with [TAI_MINUS_UTC]. */
     public data object System : ClockSource("the system clock")
 
-    /** A supplied clock. The store calls it under its lock, so it must not call back into the runtime. */
+    /**
+     * A supplied clock. [Clock.now] must be cheap, must not block or throw,
+     * and must not call back into the runtime because the store calls it under
+     * its lock. An exception is a programming error that can leave the loopback
+     * in an unusable state.
+     */
     public class Supplied(public val clock: Clock) : ClockSource("a supplied clock")
 
     internal fun read(): Timestamp? = when (this) {
