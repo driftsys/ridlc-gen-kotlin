@@ -624,18 +624,19 @@ public interface SignalWake : SignalReader {
      * Registers [waker] to be woken once, after the next commit that sets or
      * invalidates a signal of [iface], or touches one that already has a
      * publication. A touch of a signal with no publication changes nothing
-     * and wakes nothing. The port drops the waker after waking it, so a
-     * consumer registers again before waiting again. Registering the same
+     * and wakes nothing. The commit removes the registration before invoking
+     * the waker, so a consumer registers again before waiting. Registering the same
      * [Waker] object for the same interface adds nothing; any other
      * registration adds a waker.
      */
     public fun wakeOnPublish(iface: InterfaceNo, waker: Waker)
 
     /**
-     * Removes [waker] if [wakeOnPublish] stored that same object for [iface]
-     * and has not woken it. Does nothing if no such waker is stored. A
-     * consumer calls this when it is dropped so the port does not keep its
-     * waker.
+     * Removes the registration if [wakeOnPublish] stored that same [waker]
+     * object for [iface] and a commit has not already removed it. A waker
+     * already taken by a concurrent commit may run after this call returns.
+     * A consumer calls this when it is dropped so the port does not keep its
+     * pending registration.
      */
     public fun cancelPublishWake(iface: InterfaceNo, waker: Waker)
 }

@@ -49,8 +49,10 @@ so that a consumer tolerates one lost sample. `Timing.stalenessBound` and
 `editor-v0.24.0`.
 
 ridl 0.24.0 adds `port::SignalWake`, an optional `SignalReader` extension that
-wakes registered tasks once after the next signal publication on an interface. A
-consumer can cancel a registration before it wakes.
+wakes registered tasks once after the next signal publication on an interface.
+Cancellation only removes registrations still in the port. A callback already
+taken by a concurrent commit may run after `cancelPublishWake` or a loopback
+attachment's `close()` returns.
 
 ridl-rt 0.10 (driftsys/ridl#851, #887) replaces E11.19's `EncodedSizes`,
 `PayloadInfo.maxSize`, `Encoding.maxSize`, `Member.reservation` and `Unsized`
