@@ -33,7 +33,7 @@ class FaceSizesTest {
         val requests = Harness.capturedRequests(name, work.resolve("capture-$name")).values.map(Wire::readRequest)
         val responses = requests.map { request -> request to Generator.generate(request) }
         for ((request, response) in responses) {
-            // A skipped interface is a warning: every corpus interface is faced, as the Rust backend faces it.
+            // No corpus shape is refused by the face emitter.
             assertEquals(emptyList<String>(), response.diagnosticsList.map { it.message }, request.model.name.dotted)
         }
         val sources = responses.flatMap { (_, response) -> response.filesList.map { it.path to it.text } }.toMap()
@@ -42,13 +42,15 @@ class FaceSizesTest {
         val lines = mutableListOf<String>()
         for (request in requests) {
             val options = (Options.parse(request) as Options.Parsed.Ok).options
-            val ifaces = request.model.interfacesList.filter { it.hasDeclared() && it.visibility != Visibility.VISIBILITY_INTERNAL }
+            val ifaces = request.model.interfacesList.filter { it.visibility != Visibility.VISIBILITY_INTERNAL }
             for (iface in ifaces) {
-                val descriptor = compiled.classLoader!!.loadClass("${options.kotlinPackage}.${iface.declared.camel}")
+                val name = if (iface.hasInlineOfService()) request.model.getServices(iface.inlineOfService).declared else iface.declared
+                val descriptor = compiled.classLoader!!.loadClass("${options.kotlinPackage}.${name.camel}")
                     .getField("INSTANCE").get(null) as Interface
+                assertEquals(name.declared, descriptor.name)
                 for (encoding in options.encodings.map { Encoding.valueOf(it.name) }) {
                     val sizes = descriptor.sizes(encoding)
-                    lines += "${request.model.name.dotted}.${iface.declared.camel} ${encoding.name} " +
+                    lines += "${request.model.name.dotted}.${name.declared} ${encoding.name} " +
                         "reservations=${sizes.reservations} maxBuffer=${sizes.maxBufferSize} eventBuffer=${sizes.eventSourceBufferSize}"
                 }
             }

@@ -15,7 +15,7 @@ import kotlin.io.path.writeText
  * A member that carries a stream: the forms the face carries, and what stays
  * out of it, as the Rust backend leaves them out. Since ridl 0.15 such a member
  * has a request, so nothing but `Interaction.streams` tells it apart. Its
- * descriptor row and its row of the size table stay either way. `FacesTest`
+ * descriptor and its rows in the member and size tables stay either way. `FacesTest`
  * drives the forms over the loopback.
  */
 class StreamsTest {
@@ -116,7 +116,7 @@ class StreamsTest {
             """.trimIndent(),
         )
         assertFalse("fun splice(" in text, text)
-        assertFalse("object UpSplice" in text, text)
+        assertTrue("object UpSplice : Interaction {" in text, text)
         assertTrue("Kind.Command, \"splice\"" in text, text)
     }
 
