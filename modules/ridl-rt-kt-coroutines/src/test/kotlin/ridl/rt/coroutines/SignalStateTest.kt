@@ -29,6 +29,7 @@ import ridl.rt.contract.Sizes
 import ridl.rt.contract.Timing
 import ridl.rt.contract.TimingMode
 import ridl.rt.encoding.Encoding
+import ridl.rt.loopback.Loopback
 import ridl.rt.port.Check
 import ridl.rt.port.RawSample
 import ridl.rt.port.ReadError
@@ -319,6 +320,42 @@ class SignalStateTest {
             listOf(false to Provenance.Live, true to Provenance.Live, true to Provenance.Invalid(Cause.Declared)),
             emitted.map { (it.freshness is Freshness.Stale) to it.provenance },
         )
+    }
+
+    @Test
+    fun `changing loopback timing emits freshness for an unchanged publication`() = runTest {
+        val signal = Level(range(100, 1000))
+        val descriptor = object : Interface by Gauge {
+            override val members = listOf(signal.member)
+        }
+        val loopback = Loopback(Gauge.catalog)
+        val payload = ByteBuffer.allocate(4)
+        payload.putInt(21)
+        payload.flip()
+        loopback.set(Gauge.number, signal.member.ordinal, payload)
+        loopback.commit()
+
+        val states = SignalStates(loopback, backgroundScope, PollGrid(timeSource = testScheduler.timeSource))
+        val state = states.of(signal, null, 4) { raw, buf ->
+            buf.flip()
+            Sample(buf.getInt(), raw.provenance, raw.freshness, raw.envelope)
+        }
+        val emitted = mutableListOf<Sample<Int>>()
+        subscribe(state, emitted)
+        val original = emitted.single()
+        assertEquals(Freshness.Unbounded, original.freshness)
+
+        loopback.register(descriptor)
+        advanceTimeBy(100.milliseconds)
+        runCurrent()
+        val fresh = original.copy(freshness = Freshness.Fresh)
+        assertEquals(fresh, state.value)
+        assertEquals(listOf(original, fresh), emitted)
+
+        loopback.register(Gauge)
+        advanceTimeBy(100.milliseconds)
+        runCurrent()
+        assertEquals(listOf(original, fresh, original), emitted)
     }
 
     @Test

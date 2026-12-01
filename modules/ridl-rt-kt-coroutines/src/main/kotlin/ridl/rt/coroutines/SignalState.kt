@@ -155,8 +155,9 @@ public class SignalStates(
  *   nothing. A state that stops polling leaves its client's shared states
  *   (#79), unless it is its signal's default one.
  * - **Emission.** A sample is emitted when its value, its provenance, its
- *   envelope or its staleness differs from the last one emitted: each
- *   publication a poll reads, a `touch` included, and a turn to stale or back.
+ *   envelope or its freshness state differs from the last one emitted: each
+ *   publication a poll reads, a `touch` included, and transitions between
+ *   unbounded, fresh and stale.
  *   A poll period rounded up to the grid can miss publications closer together
  *   than it, as a signal is a last-value state. The age of a stale sample is
  *   not compared, so a stale value is emitted once.
@@ -429,9 +430,10 @@ public class SignalState<T> internal constructor(
     public val values: StateFlow<T> by lazy { SignalValues(this) }
 }
 
-/** What [SignalState] compares: a sample with its staleness, but not its age. */
+/** What [SignalState] compares: a sample with its freshness state, but not its age. */
 private fun differs(a: Sample<*>, b: Sample<*>): Boolean = a.value != b.value || a.provenance != b.provenance ||
-    a.envelope != b.envelope || (a.freshness is Freshness.Stale) != (b.freshness is Freshness.Stale)
+    a.envelope != b.envelope ||
+    (a.freshness != b.freshness && !(a.freshness is Freshness.Stale && b.freshness is Freshness.Stale))
 
 @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
 private class SignalValues<T>(private val parent: SignalState<T>) : StateFlow<T> {

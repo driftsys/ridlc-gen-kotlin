@@ -61,8 +61,19 @@ A sample is emitted when its value, its provenance or its envelope changes, so
 each publication a poll reads is emitted, a `touch` that re-affirms the same
 value included. A signal is a last-value state: two publications closer together
 than the poll period can be read as the second alone. A sample is also emitted
-when it turns stale, once, and when it turns fresh again. A publication already
-decoded is not decoded again.
+when its freshness changes between unbounded, fresh and stale, but not when only
+the age of a stale sample changes. A publication already decoded is not decoded
+again.
+
+To observe these transitions with a standalone `Loopback`, register `Cabin` with
+`port.register(Cabin)`. Advance the default manual clock with `advance`, or use
+a system clock through `Loopback.withClock`. A `Node` reads the timings from its
+deployment descriptor, so its attachments need no registration. The default node
+clock is manual and cannot be advanced by its attachments. For wall-clock
+transitions, use
+`Node.fromDescriptorWithClock(bytes, machine) { ClockSource.System }`. For
+deterministic tests, return `ClockSource.Supplied` with a clock the test
+controls instead.
 
 The rest of the state:
 

@@ -3,9 +3,11 @@
 package ridl.rt.loopback
 
 import ridl.rt.contract.CatalogRef
+import ridl.rt.contract.Interface
 import ridl.rt.contract.InterfaceNo
 import ridl.rt.contract.Ordinal
 import ridl.rt.contract.StreamNo
+import ridl.rt.contract.Timing
 import ridl.rt.contract.defaultCeiling
 import ridl.rt.encoding.Encoding
 import ridl.rt.error.CallError
@@ -66,8 +68,9 @@ public class Handles internal constructor(
  * owner: it names no payload type and never verifies a payload on its own. It
  * calls the check a generated binding registers for a signal
  * (`SignalReader.checkWith`) on each payload it commits for that signal. It
- * holds no catalog descriptor, so it never reports `NotOwner`, and every
- * value's freshness is `Unbounded`. A `Contract` error comes only from an
+ * holds no catalog descriptor, so it never reports `NotOwner`. A signal's
+ * freshness is `Unbounded` unless its timing was recorded by [register] or
+ * supplied by a [Node]. A `Contract` error comes only from an
  * unprovisioned [readFixed], or from a stream call that names a correlation or
  * a claim it does not know, or the wrong side of a stream.
  * Nothing detaches, so `Detached` never appears. Three things are bounded. A
@@ -178,6 +181,29 @@ public class Loopback private constructor(
      */
     public fun advance(by: Duration) {
         store.locked { advance(by) }
+    }
+
+    /**
+     * Replaces the recorded member timings for [iface]'s number on the shared store.
+     * Published signals with a staleness bound then read as `Fresh` or `Stale`
+     * against the store clock. Unpublished signals and signals without a bound
+     * still read as `Unbounded`. `ridl_loopback::Loopback::register`.
+     */
+    public fun register(iface: Interface) {
+        val number = iface.number
+        val members = iface.members
+        store.locked {
+            clearTimings(number)
+            for (member in members) {
+                member.timing?.let { setTiming(Key(number, member.ordinal), it) }
+            }
+        }
+    }
+
+    internal fun recordTimings(timings: Map<Key, Timing>) {
+        store.locked {
+            for ((key, timing) in timings) setTiming(key, timing)
+        }
     }
 
     /**
