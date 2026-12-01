@@ -46,7 +46,12 @@ for case.
 ridl 0.24 makes twice the period the staleness bound of a strict period `@Xms`,
 so that a consumer tolerates one lost sample. `Timing.stalenessBound` and
 `Freshness.of` follow it, and `FreshnessTest` is `freshness.rs` of
-`editor-v0.24.0`.
+`editor-v0.24.0`, with one change: its saturation case uses a period of
+`Long.MAX_VALUE / 2 + 1` in place of `i64::MAX`, so that the case passes only
+when doubling saturates. `CallDeadlineTest` also holds three Kotlin-only cases
+for the `Timing` and `Member` accessors: they read `min` and `max`, they give no
+staleness bound to a member with no timing, and they double the bound of a
+strict period.
 
 ridl 0.24.0 adds `port::SignalWake`, an optional `SignalReader` extension that
 wakes registered tasks once after the next signal publication on an interface.
