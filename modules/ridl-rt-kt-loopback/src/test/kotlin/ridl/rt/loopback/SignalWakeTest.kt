@@ -14,8 +14,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Ports `crates/ridl-loopback/tests/signal_wake.rs`, checking stored counts
- * where Rust checks `Arc` counts. Adds a JVM-only throwing callback case and
- * regression tests for payload checks and publication visibility.
+ * where Rust checks `Arc` counts. Adds a JVM-only throwing callback case, a
+ * regression test for a payload check that throws, and a test that a callback
+ * sees the whole publication.
  */
 class SignalWakeTest {
     private val iface = InterfaceNo(3u)

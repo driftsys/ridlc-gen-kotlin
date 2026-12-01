@@ -34,8 +34,9 @@ The store keeps one registration per task per interface. A commit removes the
 registrations for the interfaces it publishes and wakes them after releasing the
 store monitor. `SignalWakeTest` ports
 `crates/ridl-loopback/tests/signal_wake.rs` and checks stored counts where Rust
-checks `Arc` counts. It adds a JVM-only throwing callback case and regression
-tests for payload checks and publication visibility.
+checks `Arc` counts. It adds a JVM-only throwing callback case, a regression
+test for a payload check that throws, and a test that a callback sees the whole
+publication.
 
 driftsys/ridlc-gen-kotlin#5 adds the `Wakeable` of ridl `main` (story E11.16, as
 c2543c2 left it). Every handle is `Wakeable`, and stores one waker per kind of
