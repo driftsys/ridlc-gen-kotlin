@@ -65,9 +65,7 @@ its declaration or its call. A call's is the proto3 or podbuf state of its
 `request_sizes` or `reply_sizes`, which gives the `maxSize` of the call's tuple
 codec (`tupleBounds`). Those states and `Payload.sizes` also skip an interface
 whose payload has no finite bound in that encoding, below. The conformance
-module holds every table to the Rust backend's (`FaceSizesTest`). The model's
-`Service.declared` is not read either, so a service's inline shape gets no face
-(see `Faces.kt` below).
+module holds every table to the Rust backend's (`FaceSizesTest`).
 
 ## Generated code on Android
 
@@ -399,9 +397,9 @@ spelling. An internal shape or one with no supported face interaction has
 descriptors and size tables but no face. A service that names existing
 interfaces does not add a descriptor or face of its own. Inline-service
 descriptors and faces require ridl 0.24.0 or later. When an older host omits
-`Service.declared`, the plugin warns and skips that inline shape during face
-generation and generates the rest of the package. This departs from Rust, which
-refuses that input.
+`Service.declared`, the plugin warns, generates no descriptor or face for that
+inline shape, and generates the rest of the package. This departs from Rust,
+which refuses that input.
 
 Since ridl 0.10 (driftsys/ridl#887) a face reads its encoding from its port:
 each binding checks the port's `encoding` beside its catalog, and the claim and
