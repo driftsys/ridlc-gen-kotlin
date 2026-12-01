@@ -926,7 +926,7 @@ class FacesEmitterTest {
         val withFace = faceResponse(model)
         val warning = withFace.diagnosticsList.single()
         assertEquals(Plugin.DiagnosticSeverity.DIAGNOSTIC_SEVERITY_WARNING, warning.severity)
-        assertEquals("$PLUGIN: service shape `instances.Panel` has no generated face: the host predates ridl 0.24.0", warning.message)
+        assertEquals("$PLUGIN: service shape `instances.Panel` has no generated descriptor or face: the host predates ridl 0.24.0", warning.message)
         val faces = withFace.filesList.single { it.path.endsWith("/Faces.kt") }.text
         assertTrue("object Drive : Interface" in faces, faces)
         assertEquals(listOf("Drive", "DriveSet"), Regex("""(?m)^public object (\w+) : """).findAll(faces).map { it.groupValues[1] }.toList())

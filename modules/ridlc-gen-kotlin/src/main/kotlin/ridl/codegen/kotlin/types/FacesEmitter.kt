@@ -271,7 +271,7 @@ class FacesEmitter internal constructor(
         for ((index, iface) in model.interfacesList.withIndex()) {
             val shape = model.shapeName(iface)
             if (shape == null) {
-                warnings += "$PLUGIN: service shape `${iface.service.dotted}` has no generated face: the host predates ridl 0.24.0"
+                warnings += "$PLUGIN: service shape `${iface.service.dotted}` has no generated descriptor or face: the host predates ridl 0.24.0"
                 continue
             }
             val types = mutableListOf<TypeSpec>()
