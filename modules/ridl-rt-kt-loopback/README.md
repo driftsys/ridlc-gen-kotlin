@@ -27,6 +27,23 @@ staleness bound read as `Unbounded`. `FreshnessTest` ports the eleven cases in
 `crates/ridl-loopback/tests/freshness.rs` and adds a Kotlin-only case that
 checks that a coherent read uses the same clock reading for all samples.
 
+`PortsTest` contains the ported clock and event cases from
+`crates/ridl-loopback/tests/clock.rs`, including the supplied clock's backward
+step and the rejection of `advance` on a system or supplied clock.
+`FreshnessTest` contains that file's system-clock signal ageing case. The
+remaining `clock.rs` ports are tracked in #222.
+
+Each event source drops expired occurrences from the front of its queue before
+reading or registering a waiter. An occurrence expires when the store clock
+minus its envelope stamp is greater than the event member's `max`, even for a
+strict period. An event without timing or without a `max` does not expire. The
+next delivered sequence number can reveal the loss. `EventLifetimeTest` ports
+the thirteen cases of `crates/ridl-loopback/tests/event_lifetime.rs` and adds
+five Kotlin-only cases: the sequence tracker reports the loss, an occurrence can
+expire before a short read is retried, each source checks expiration on its own
+queue, the age saturates against the supplied clock, and the maximum time to
+live keeps an occurrence whose age saturates.
+
 ## Status
 
 Stage K1c. The port contract tests any runtime can run are the suite of
@@ -144,8 +161,9 @@ identity fixture's descriptor, which the pinned `ridl` builds byte for byte as
 the Rust tests read it. `NodeInternalTest`, here, ports cases from
 `crates/ridl-loopback/src/node.rs` and includes
 `missing_embedded_catalog_is_refused`, whose descriptor no `ridl build` writes,
-over the value `verify` returns. The following `src/node.rs` cases are not in
-`NodeInternalTest`:
+over the value `verify` returns. It includes
+`a_node_store_drops_an_event_past_the_max_of_its_descriptor_timing`. The
+following `src/node.rs` cases are not in `NodeInternalTest`:
 
 - `node_store_reports_freshness_from_the_embedded_timings` is not ported yet
   (#222). The existing cases cover the timing modes separately, not strict,
@@ -153,8 +171,6 @@ over the value `verify` returns. The following `src/node.rs` cases are not in
 - `a_catalog_used_only_on_another_machine_gets_no_store` is not ported yet
   (#222). The timing fixtures use one machine and do not exercise exclusion of a
   catalog that is used only on a different machine.
-- `a_node_store_drops_an_event_past_the_max_of_its_descriptor_timing` is not
-  ported here. The event lifetime PR (#221) ports it with event expiry support.
 
 `fixture_catalog_constants_match_descriptor` has no Kotlin case:
 `ridl-rt-kt-conformance` has no identity constants.
@@ -178,8 +194,6 @@ over the value `verify` returns. The following `src/node.rs` cases are not in
   needs the `@DebugIdentity` opt-in, makes a node that takes them.
   `Node.debugFromDescriptorWithClock` is the corresponding factory for a
   supplied clock source. A Boolean would not need the opt-in.
-- **Pending events do not expire.** Event timing is recorded, but the consumer
-  does not drop occurrences past their `max` (driftsys/ridlc-gen-kotlin#212).
 - **`Attachment` is `AutoCloseable`.** `close()` is the Rust drop: it closes the
   attachment's handles, which returns its handler's claims and wakes another
   serving handler, then releases the identity, so a waker woken by that close

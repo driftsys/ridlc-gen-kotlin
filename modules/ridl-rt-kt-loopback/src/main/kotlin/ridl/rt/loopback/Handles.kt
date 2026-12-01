@@ -250,7 +250,7 @@ public class SourceHandle internal constructor(
 
     /**
      * Stores the one `Event` waker, whatever the interface: a `raise` that
-     * queues an occurrence for this source wakes it, and an occurrence already
+     * queues an occurrence for this source wakes it, and a live occurrence already
      * queued wakes it at once. Every other kind is woken at once.
      */
     override fun wakeOn(what: Interest, waker: Waker) {
