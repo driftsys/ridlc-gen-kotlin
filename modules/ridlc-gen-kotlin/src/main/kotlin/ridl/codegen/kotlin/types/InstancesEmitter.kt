@@ -63,9 +63,16 @@ internal class InstancesEmitter(
     outputs: Map<Int, AttachOutput> = emptyMap(),
 ) {
     private val catalog = model?.catalog?.`package`
-    private val local = model?.interfacesList.orEmpty().withIndex().associate { (index, iface) ->
-        (iface.number to (iface.identityCase == Interface.IdentityCase.SERVICE)) to outputs[index]
-    }
+    private val local = model?.let {
+        val pkg = it.name.dotted
+        val prefix = if (pkg == catalog) "" else "${pkg.removePrefix("$catalog.")}."
+        // Rust's Package::catalog_name uses a unit-relative declared name or a global inline name.
+        it.interfacesList.withIndex().associate { (index, iface) ->
+            val inline = iface.identityCase == Interface.IdentityCase.SERVICE
+            val name = if (inline) iface.service.dotted else prefix + iface.declared.declared
+            (name to inline) to outputs[index]
+        }
+    }.orEmpty()
 
     /** A module of the Rust tree: its constants and the modules below it, each by name. */
     private class Node {
@@ -177,14 +184,18 @@ internal class InstancesEmitter(
         }
 
     private fun attachInterfaces(instances: List<Instance>): List<UsedInterface> {
-        val offers = instances.flatMap { it.offersList }.toSet()
-        val requires = instances.flatMap { it.requiresList }.toSet()
-        fun InterfaceKey.localId(): Pair<Int, Boolean> = number to inline
-        val keys = (offers + requires).filter { it.catalog == catalog && it.localId() in local }
+        fun InterfaceKey.localId(): Pair<String, Boolean> = name to inline
+        val offers = instances.flatMap { it.offersList }.filter { it.catalog == catalog }
+        val requires = instances.flatMap { it.requiresList }.filter { it.catalog == catalog }
+        val offered = offers.mapTo(mutableSetOf()) { it.localId() }
+        val required = requires.mapTo(mutableSetOf()) { it.localId() }
+        val keys = (offers + requires).filter { it.localId() in local }
             .sortedBy { it.number.toUInt() }
+            .map { it.localId() }
+            .distinct()
         return keys.map { key ->
-            val output = local[key.localId()] ?: return emptyList()
-            UsedInterface(output, key in offers, key in requires)
+            val output = local[key] ?: return emptyList()
+            UsedInterface(output, key in offered, key in required)
         }
     }
 
@@ -230,7 +241,14 @@ internal class InstancesEmitter(
         val port = TypeVariableName("P", face?.typeVariables?.single()?.bounds.orEmpty().map { ref(it) })
         val open = if (producer) CodeBlock.of("source.producer(%T)", ref(descriptor))
         else CodeBlock.of("source.consumer(%T.catalog)", ref(descriptor))
+        val doc = when (stem) {
+            "producerPort" -> "Opens a producer port for [%T] through `source.producer`."
+            "consumerPort" -> "Opens a consumer port for the catalog of [%T] through `source.consumer`."
+            "provide" -> "Binds a publisher for [%T] through `source.producer`."
+            else -> "Binds a client for [%T] through `source.consumer`."
+        }
         val function = FunSpec.builder(stem + descriptor.simpleName)
+            .addKdoc(doc, ref(descriptor))
             .addTypeVariable(port)
             .addParameter("source", ref(PORT_SOURCE).parameterizedBy(port))
         if (face == null) {

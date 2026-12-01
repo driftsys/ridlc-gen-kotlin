@@ -653,16 +653,18 @@ offers or requires (#209). A Pascal-case object beside the constants
 (`Instances_.veh.adas.cruise.Cruise`) holds `CATALOGS`. Rows use the generated
 interface descriptors, including descriptors for inline services. Placements of
 the same component contribute to one table; the same interface in both roles has
-one `Both` row. Rows are in interface number order.
+one `Both` row. The plugin matches rows to descriptors by catalog and interface
+identity. It uses deployment interface numbers only for ordering rows.
 
 `Instances.kt` imports every referenced type under a reserved alias. This
 prevents nested deployment names and instance constants from hiding descriptors,
 faces, or runtime types.
 
-Attach tables and binds require ridl 0.24.0 or later. An older host receives a
-warning and the plugin still emits the instance constants. If the host version
-is unknown, a placement with catalog mappings but no required interface entries
-triggers the same warning.
+Attach tables and binds require ridl 0.24.0 or later. The plugin treats a 0.24.0
+pre-release, such as `0.24.0-dev`, as an older host. With an encoding, an older
+host receives a warning and the plugin still emits the instance constants. If
+the host version is unknown, a placement with catalog mappings but no required
+interface entries triggers the same warning when an encoding is present.
 
 The object has `producerPort<Iface>` for each offered interface and
 `consumerPort<Iface>` for each required interface. A producer call sends the

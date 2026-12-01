@@ -50,7 +50,7 @@ object Generator {
         // With no encoding named, the package is its types alone (#83): the
         // codec and the face, which calls it, are generated per encoding.
         val deployment = if (request.hasDeployment()) request.deployment else null
-        val legacyAttach = deployment != null && request.lacksAttachRequirements()
+        val legacyAttach = options.encodings.isNotEmpty() && deployment != null && request.lacksAttachRequirements()
         val response = CodegenResponse.newBuilder()
         if (legacyAttach) {
             response.addDiagnostics(
