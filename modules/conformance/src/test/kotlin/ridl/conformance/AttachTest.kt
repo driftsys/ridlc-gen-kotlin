@@ -99,15 +99,17 @@ class AttachTest {
         fun bind() {
             val runtime = Loopback(Gauge.catalog)
             val failure = IllegalStateException("source is not available")
+            val producers = mutableListOf<Interface>()
+            val consumers = mutableListOf<CatalogRef>()
             val source = object : PortSource<Loopback> {
                 override fun producer(iface: Interface): Result<Loopback> {
+                    producers += iface
                     if (iface === Gauge) return Result.failure(failure)
-                    check(iface === Telemetry || iface === GPS)
                     return Result.success(runtime.attach())
                 }
 
                 override fun consumer(catalog: CatalogRef): Result<Loopback> {
-                    check(catalog === Gauge.catalog)
+                    consumers += catalog
                     return Result.success(runtime.attach())
                 }
             }
@@ -115,8 +117,11 @@ class AttachTest {
             val client: GaugeClient<Loopback> = Observer.requireGauge(source).getOrThrow()
             check(publisher.port !== client.port)
             check(Hub.provideGPS(source).isSuccess)
+            check(Hub.producerPortGPS(source).isSuccess)
             check(Hub.provideGauge(source).exceptionOrNull() === failure)
             check(Observer.consumerPortGauge(source).getOrThrow() !== Observer.consumerPortGauge(source).getOrThrow())
+            check(producers == listOf(Telemetry, GPS, GPS, Gauge)) { producers }
+            check(consumers.size == 3 && consumers.all { it === Gauge.catalog }) { consumers }
         }
     """.trimIndent()
 
