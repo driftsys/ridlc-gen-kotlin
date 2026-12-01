@@ -66,7 +66,7 @@ class EmittedTypes(
 class TypesEmitter internal constructor(
     private val model: Model,
     private val options: Options,
-    private val links: Links = Links(model, options.kotlinPackage, emptySet()),
+    private val links: Links = Links(model, options.kotlinPackage),
 ) {
     private val pkg = options.kotlinPackage
     private val file = FileSpec.builder(pkg, "Types").jvmName("Types")
@@ -637,7 +637,8 @@ class TypesEmitter internal constructor(
                 val path = tuple.interaction
                 val iface = model.interfacesList.getOrNull(path.`interface`)
                 val member = iface?.slotsList?.getOrNull(path.slot)?.takeIf { it.hasInteraction() }?.interaction
-                (listOfNotNull(iface?.declared?.declared, member?.name?.declared) + path.segmentsList).joinToString(".")
+                val name = iface?.let { model.shapeName(it)?.spellings?.declared }
+                (listOfNotNull(name, member?.name?.declared) + path.segmentsList).joinToString(".")
             }
             else -> "an unknown position"
         }

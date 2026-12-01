@@ -26,6 +26,7 @@ import ridl.codegen.v1.ModelOuterClass.Param
 import ridl.codegen.v1.ModelOuterClass.PrimitiveType
 import ridl.codegen.v1.ModelOuterClass.Rule
 import ridl.codegen.v1.ModelOuterClass.ScalarClass
+import ridl.codegen.v1.ModelOuterClass.Service
 import ridl.codegen.v1.ModelOuterClass.Visibility
 
 /** The doc fields of one carrier in the model. */
@@ -48,6 +49,8 @@ internal class DocParts(
         fun of(c: Arm): DocParts = DocParts(c.doc, c.linksList, c.seeList, c.sinceList, c.rulesList)
 
         fun of(c: Interface): DocParts = DocParts(c.doc, c.linksList, c.seeList, c.sinceList, c.rulesList)
+
+        fun of(c: Service): DocParts = DocParts(c.doc, c.linksList, c.seeList, c.sinceList, c.rulesList)
 
         fun of(c: Interaction): DocParts = DocParts(c.doc, c.linksList, c.seeList, c.sinceList, c.rulesList)
 
@@ -79,13 +82,11 @@ private val SPELLED_PRIMITIVES = setOf(
     PrimitiveType.PRIMITIVE_TYPE_STRING,
 )
 
-/**
- * Resolves a doc link's target to the Kotlin path of an item of this output.
- * [pkg] is the Kotlin package the files are generated into; [faced] holds the
- * indices into `model.interfaces` of the interfaces whose face this output
- * holds.
- */
-internal class Links(private val model: Model, private val pkg: String, private val faced: Set<Int>) {
+/** Indices into `model.interfaces` of the interfaces with a descriptor or a face. */
+internal class InterfaceOutputs(val described: Set<Int> = emptySet(), val faced: Set<Int> = emptySet())
+
+/** Resolves a doc link's target to the Kotlin path of an item of this output. */
+internal class Links(private val model: Model, private val pkg: String, private val outputs: InterfaceOutputs = InterfaceOutputs()) {
     private val source = model.scope.`package`.ifEmpty { model.name.dotted }
 
     /**
@@ -99,11 +100,11 @@ internal class Links(private val model: Model, private val pkg: String, private 
      * package's dotted name; a foreign constant is not, as its spelling is
      * another run's. A member is the class's path and the member's Kotlin
      * name: a field's property, an enum value's or an enum set bit's entry, a
-     * union arm's nested class. An interface with a face in this output is its
-     * descriptor object, and one of its signals, commands and queries the
-     * method of `<Iface>Client`, or of `<Iface>AsyncClient` for one with a
-     * stream, which alone carries it; an event, a fixed member and a member the
-     * face leaves out have none.
+     * union arm's nested class. A public interface is its descriptor object when
+     * emitted. For an interface with a face, a signal, command or query is
+     * the method of `<Iface>Client`, or of `<Iface>AsyncClient` for one with
+     * a stream; an event, a fixed member and a member the face leaves out
+     * have none.
      *
      * A path with a segment Kotlin writes in backticks, a keyword, is `null`
      * as well, as the Rust backend drops a path with a raw identifier: a KDoc
@@ -126,11 +127,12 @@ internal class Links(private val model: Model, private val pkg: String, private 
             return memberName(declaration, member.removePrefix("."))?.let { "$type.$it" }
         }
         for ((index, iface) in model.interfacesList.withIndex()) {
-            if (!iface.hasDeclared()) continue
-            val member = rest(target, "$source.${iface.declared.declared}") ?: continue
-            if (index !in faced || iface.visibility == Visibility.VISIBILITY_INTERNAL) return null
-            val name = iface.declared.camel
+            if (index !in outputs.described || iface.visibility == Visibility.VISIBILITY_INTERNAL) continue
+            val spellings = model.shapeName(iface)?.spellings ?: continue
+            val member = rest(target, "$source.${spellings.declared}") ?: continue
+            val name = spellings.camel
             if (member.isEmpty()) return "$pkg.$name"
+            if (index !in outputs.faced) return null
             val interaction = iface.slotsList.filter { it.hasInteraction() }.map { it.interaction }
                 .firstOrNull { it.name.declared == member.removePrefix(".") } ?: return null
             if (!(interaction.hasSignal() || interaction.hasCommand() || interaction.hasQuery())) return null

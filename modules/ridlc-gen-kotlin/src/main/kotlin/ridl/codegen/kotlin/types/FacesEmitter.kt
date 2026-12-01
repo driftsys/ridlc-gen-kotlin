@@ -52,6 +52,7 @@ private const val RT = "ridl.rt"
 private const val CATALOG_HASH_SIZE = 32
 
 private val INTERFACE = ClassName("$RT.contract", "Interface")
+private val INTERACTION = ClassName("$RT.contract", "Interaction")
 private val CATALOG_REF = ClassName("$RT.contract", "CatalogRef")
 private val CATALOG_HASH = ClassName("$RT.contract", "CatalogHash")
 private val INTERFACE_NO = ClassName("$RT.contract", "InterfaceNo")
@@ -168,9 +169,10 @@ class EmittedFaces(
 )
 
 /**
- * `Faces.kt`: the interaction face of every declared interface of the
- * package (docs/design.md §5, ADR-0023), the Rust face of the pinned release
- * spelled in Kotlin. Per interface: the descriptor object and one descriptor
+ * `Faces.kt`: the interaction face of every interface shape (declared, or a
+ * service's inline shape) of the package (docs/design.md §5, ADR-0023), the
+ * Rust face of the pinned release spelled in Kotlin. Per interface: the
+ * descriptor object and one descriptor
  * per interaction; `<Iface>Publisher<W>`; `<Iface>Provider`; and the clients,
  * bound to exactly the ports their kinds need (RA-19). An interface that waits
  * — an event, a command or a query — gets the blocking `<Iface>Client`, the
@@ -180,15 +182,16 @@ class EmittedFaces(
  * `dispatch`, with the Rust settlement table; a signal-only interface gets
  * one plain `<Iface>Client`. An `internal` interface gets its descriptors,
  * `internal`, and no face, as the Rust backend gives it none
- * (driftsys/ridl#832). An interface the face cannot carry is skipped
- * with a warning naming why, as the Rust pipeline skips it; the names a faced
+ * (driftsys/ridl#832). A shape with no supported face interaction also keeps
+ * its descriptors but gets no face (`hasFace`). An interface the face cannot
+ * carry is skipped with a warning naming why; the names a faced
  * interface takes are its claims, which the generator checks with every other
  * file's.
  */
 class FacesEmitter internal constructor(
     private val model: Model,
     private val options: Options,
-    private val links: Links = Links(model, options.kotlinPackage, emptySet()),
+    private val links: Links = Links(model, options.kotlinPackage),
 ) {
     private val pkg = options.kotlinPackage
     private val file = FileSpec.builder(pkg, "Faces").jvmName("Faces")
@@ -234,14 +237,23 @@ class FacesEmitter internal constructor(
     private val claims = mutableListOf<Claim>()
 
     /**
-     * The indices into `model.interfaces` of the interfaces [emit] gives a
-     * face: a declared one the face does not refuse. The doc links read it
-     * before any file is written, so this emitter is spent after it.
+     * The interfaces [emit] gives a descriptor or a face. The doc links
+     * read these before any file is written, so this emitter is spent after it.
      */
-    fun faced(): Set<Int> = model.interfacesList.withIndex().filter { (_, iface) ->
-        iface.hasDeclared() && runCatching { Face(iface, mutableListOf(), mutableListOf(), Extensions()).emit() }
-            .onFailure { if (it !is Refusal) throw it }.isSuccess
-    }.map { it.index }.toSet()
+    internal fun interfaceOutputs(): InterfaceOutputs {
+        val described = mutableSetOf<Int>()
+        val faced = mutableSetOf<Int>()
+        for ((index, iface) in model.interfacesList.withIndex()) {
+            val shape = model.shapeName(iface) ?: continue
+            try {
+                if (Face(iface, shape, mutableListOf(), mutableListOf(), Extensions()).emit()) faced += index
+                described += index
+            } catch (_: Refusal) {
+                // A refused shape emits neither a descriptor nor a face.
+            }
+        }
+        return InterfaceOutputs(described, faced)
+    }
 
     fun emit(): EmittedFaces {
         val path = pkg.replace('.', '/') + "/Faces.kt"
@@ -252,18 +264,19 @@ class FacesEmitter internal constructor(
         if (hash != CATALOG_HASH_SIZE) {
             return EmittedFaces(path, null, listOf("$PLUGIN: malformed codegen model: `Catalog.hash` is $hash bytes, not $CATALOG_HASH_SIZE"), emptyList())
         }
-        var faced = 0
         for (iface in model.interfacesList) {
-            // A service's inline shape has no declared name to spell; the Rust
-            // backend faces it from ridl 0.24 (README, `Faces.kt`).
-            if (!iface.hasDeclared()) continue
+            val shape = model.shapeName(iface)
+            if (shape == null) {
+                warnings += "$PLUGIN: service shape `${iface.service.dotted}` has no generated descriptor or face: the host predates ridl 0.24.0"
+                continue
+            }
             val types = mutableListOf<TypeSpec>()
             val own = mutableListOf<Claim>()
             val extensions = Extensions()
             try {
-                Face(iface, types, own, extensions).emit()
+                Face(iface, shape, types, own, extensions).emit()
             } catch (refusal: Refusal) {
-                warnings += "$PLUGIN: interface `${model.name.dotted}.${iface.declared.declared}` has no generated " +
+                warnings += "$PLUGIN: ${shape.kind} `${model.name.dotted}.${shape.spellings.declared}` has no generated " +
                     "face: ${refusal.message}"
                 continue
             }
@@ -271,9 +284,8 @@ class FacesEmitter internal constructor(
             claims += own
             extensions.functions.forEach(file::addFunction)
             extensions.properties.forEach(file::addProperty)
-            faced += 1
         }
-        if (faced == 0) return EmittedFaces(path, null, emptyList(), warnings, claims)
+        if (claims.isEmpty()) return EmittedFaces(path, null, emptyList(), warnings, claims)
         if (faces) addHelpers()
         if (waits) addWaitHelpers()
         if (calls) addCallHelpers()
@@ -630,11 +642,14 @@ class FacesEmitter internal constructor(
 
     private inner class Face(
         private val iface: Interface,
+        private val shape: ShapeName,
         private val types: MutableList<TypeSpec>,
         private val claims: MutableList<Claim>,
         private val extensions: Extensions,
     ) {
-        private val name = iface.declared.camel
+        private val name = shape.spellings.camel
+        private val declaredName = shape.spellings.declared
+        private val subject = "${shape.kind} `$declaredName`"
         private val self = ClassName(pkg, name)
         private val internal = iface.visibility == Visibility.VISIBILITY_INTERNAL
         private val members = iface.slotsList.filter { it.hasInteraction() }.map { slot ->
@@ -655,6 +670,8 @@ class FacesEmitter internal constructor(
         private val events = faced.filter { it.interaction.hasEvent() }
         private val commands = faced.filter { it.interaction.hasCommand() }
         private val queries = faced.filter { it.interaction.hasQuery() }
+        private val waits = events.isNotEmpty() || commands.isNotEmpty() || queries.isNotEmpty() || streamed.isNotEmpty()
+        private val hasFace = !internal && (waits || signals.isNotEmpty())
 
         /**
          * What `sizes`, `codec` and `replyCodec` throw for an encoding the
@@ -662,7 +679,7 @@ class FacesEmitter internal constructor(
          * template.
          */
         private fun noCodec(encoding: String = "encoding"): String =
-            "interface `${iface.declared.declared}` has no \${$encoding.encodingName} codec: its package carries " +
+            "$subject has no \${$encoding.encodingName} codec: its package carries " +
                 if (single) "${carried.single().key} only" else carried.joinToString(" and ") { it.key }
 
         /**
@@ -819,36 +836,33 @@ class FacesEmitter internal constructor(
             return if (m.interaction.hasCommand() || streamedReply) listOf(argument(m).payload) else listOf(argument(m).payload, reply(m))
         }
 
-        fun emit() {
-            val waits = events.isNotEmpty() || commands.isNotEmpty() || queries.isNotEmpty() || streamed.isNotEmpty()
-            val of = "interface `${iface.declared.declared}`"
-            add(descriptor(), "the descriptor of $of")
+        fun emit(): Boolean {
+            add(descriptor(), "the descriptor of $subject")
             members.forEachIndexed { row, m ->
-                if (m in faced || m in streamed) add(interaction(m, row), "the descriptor of member `${m.declared}` of $of")
+                add(interaction(m, row), "the descriptor of member `${m.declared}` of $subject")
             }
-            // An internal interface has its descriptors, `internal`, and no face (driftsys/ridl#832): the Rust
-            // backend's rule, mirrored although an `internal` Kotlin face could name its `internal` types.
-            if (internal) return
+            if (!hasFace) return false
             val hasCalls = commands.isNotEmpty() || queries.isNotEmpty() || streamed.isNotEmpty()
-            for (m in commands + queries) add(call(m), "the call of member `${m.declared}` of $of")
+            for (m in commands + queries) add(call(m), "the call of member `${m.declared}` of $subject")
             if (waits) {
                 // An interface of stream members alone has nothing a poll or blocking client carries.
                 if (events.isNotEmpty() || commands.isNotEmpty() || queries.isNotEmpty() || signals.isNotEmpty()) {
-                    add(client(ClassName(pkg, "${name}PollClient"), pollFace = true), "the poll client of $of")
-                    add(blockingClient(), "the client of $of")
+                    add(client(ClassName(pkg, "${name}PollClient"), pollFace = true), "the poll client of $subject")
+                    add(blockingClient(), "the client of $subject")
                 }
-                add(asyncClient(), "the async client of $of")
+                add(asyncClient(), "the async client of $subject")
             } else if (signals.isNotEmpty()) {
-                add(client(ClassName(pkg, "${name}Client"), pollFace = false), "the client of $of")
-                add(signalAsyncClient(), "the async client of $of")
+                add(client(ClassName(pkg, "${name}Client"), pollFace = false), "the client of $subject")
+                add(signalAsyncClient(), "the async client of $subject")
             }
-            if (signals.isNotEmpty() || events.isNotEmpty()) add(publisher(), "the publisher of $of")
-            if (hasCalls) add(provider(), "the provider of $of")
+            if (signals.isNotEmpty() || events.isNotEmpty()) add(publisher(), "the publisher of $subject")
+            if (hasCalls) add(provider(), "the provider of $subject")
             // Set last: an interface refused above adds nothing to the file, helpers included.
             this@FacesEmitter.faces = true
             if (waits) this@FacesEmitter.waits = true
             if (hasCalls) this@FacesEmitter.calls = true
             if (signals.isNotEmpty()) this@FacesEmitter.sampled = true
+            return true
         }
 
         /** Adds [type] to the face, and claims its name for [source]. `InteractionCall_` is claimed by no one: no ridl name reaches it. */
@@ -868,9 +882,11 @@ class FacesEmitter internal constructor(
             // unit can hold several source packages, so `Model.name` is not the catalog's name.
             val catalogName = model.catalog.`package`
             val calls = members.filter { it.interaction.hasCommand() } + members.filter { it.interaction.hasQuery() }
-            val rows = members.map { row(it) }.joinToCode(",\n")
+            val rows = if (members.isEmpty()) CodeBlock.of("emptyList()") else
+                CodeBlock.of("listOf(\n%L,\n)", members.map { row(it) }.joinToCode(",\n"))
+            val docs = shape.service?.let(DocParts::of) ?: DocParts.of(iface)
             val builder = TypeSpec.objectBuilder(self).visibility()
-                .doc(links.kdoc(DocParts.of(iface), "The descriptor of interface `${iface.declared.declared}`."))
+                .doc(links.kdoc(docs, "The descriptor of $subject."))
                 .addSuperinterface(INTERFACE)
                 .addProperty(
                     PropertySpec.builder("catalog", CATALOG_REF, KModifier.OVERRIDE)
@@ -881,10 +897,10 @@ class FacesEmitter internal constructor(
                         .initializer("%T(%Lu)", INTERFACE_NO, iface.number).build(),
                 )
                 .addProperty(PropertySpec.builder("provisional", BOOLEAN, KModifier.OVERRIDE).initializer("%L", iface.provisional).build())
-                .addProperty(PropertySpec.builder("name", STRING, KModifier.OVERRIDE).initializer("%S", iface.declared.declared).build())
+                .addProperty(PropertySpec.builder("name", STRING, KModifier.OVERRIDE).initializer("%S", declaredName).build())
                 .addProperty(
                     PropertySpec.builder("members", LIST.parameterizedBy(MEMBER), KModifier.OVERRIDE)
-                        .initializer("listOf(\n%L,\n)", rows).build(),
+                        .initializer(rows).build(),
                 )
             // One size table per encoding the package carries, FlatBuffers, proto3 then podbuf, as the Rust backend's `Sizes<E>`.
             for (encoding in carried) {
@@ -911,8 +927,7 @@ class FacesEmitter internal constructor(
                 sizes.addCode(pick("encoding", carried.map { CodeBlock.of("%L", sizesName(it)) }))
             }
             builder.addFunction(sizes.build())
-            // What only the face uses: an internal interface has none.
-            if (internal) return builder.build()
+            if (!hasFace) return builder.build()
             builder.addFunction(checkCatalog()).addFunction(checkEncoding())
             if (signals.isNotEmpty()) builder.addFunction(bindChecks())
             for (m in commands + queries) {
@@ -955,15 +970,15 @@ class FacesEmitter internal constructor(
          */
         private fun checkCatalog(): FunSpec = FunSpec.builder("checkCatalog").addModifiers(KModifier.INTERNAL)
             .addKdoc(
-                "Throws `IllegalStateException` unless [found] is the catalog the face of interface `%L` was generated " +
+                "Throws `IllegalStateException` unless [found] is the catalog the face of %L was generated " +
                     "from, [catalog] (ADR-0023 decision 8). Every client, the publisher, `serve` and `serveAsync` call it " +
                     "once per binding, before they use the port.",
-                iface.declared.declared,
+                subject,
             )
             .addParameter("found", CATALOG_REF)
             .addStatement(
                 "check(found == catalog) { %P }",
-                "the face of interface `${iface.declared.declared}` was generated from catalog \$catalog, " +
+                "the face of $subject was generated from catalog \$catalog, " +
                     "but the port is attached to catalog \$found",
             )
             .build()
@@ -979,9 +994,9 @@ class FacesEmitter internal constructor(
         private fun checkEncoding(): FunSpec = FunSpec.builder("checkEncoding").addModifiers(KModifier.INTERNAL)
             .addKdoc(
                 "Throws `IllegalArgumentException` unless the package carries a codec for [found], the encoding of a " +
-                    "port a face of interface `%L` is built over (driftsys/ridl#887). Every client, the publisher, " +
+                    "port a face of %L is built over (driftsys/ridl#887). Every client, the publisher, " +
                     "`serve` and `serveAsync` call it once per binding, beside `checkCatalog`.",
-                iface.declared.declared,
+                subject,
             )
             .addParameter("found", ENCODING)
             .addStatement("sizes(found)")
@@ -1068,11 +1083,11 @@ class FacesEmitter internal constructor(
             val h = TypeVariableName("H", listOf(HANDLER, WAKEABLE, ENCODED))
             return FunSpec.builder("serve").addTypeVariable(h)
                 .addKdoc(
-                    "Serves interface `%L`'s calls on this thread: registers its members with [handler], then settles each " +
+                    "Serves %L's calls on this thread: registers its members with [handler], then settles each " +
                         "claim as it arrives. Returns when [timeout] passes; with no timeout it returns only by throwing " +
                         "`ProviderError`: `Serve` when [handler] refuses the members, `Claim` when a claim read fails other than on an oversized claim, every " +
                         "claim settled before it staying settled. An exception [provider] throws is thrown unchanged.\n\n%L",
-                    iface.declared.declared,
+                    subject,
                     catalogThrows("handler", "the comparison is made once, before the members are registered"),
                 )
                 .addParameter("handler", h).addParameter("provider", ClassName(pkg, "${name}Provider"))
@@ -1180,28 +1195,31 @@ class FacesEmitter internal constructor(
                 .addProperty(PropertySpec.builder("member", MEMBER, KModifier.OVERRIDE).getter(FunSpec.getterBuilder().addStatement("return %T.members[row]", self).build()).build())
                 .addProperty(PropertySpec.builder("row", INT, KModifier.OVERRIDE).initializer("%L", row).build())
             when {
+                i.streamsCount != 0 && streamShape(m) == null -> {
+                    builder.addKdoc("Member `%L` of `%L`.", m.declared, declaredName).addSuperinterface(INTERACTION)
+                }
                 i.hasSignal() -> {
                     val payload = signalPayload(m)
-                    builder.addKdoc("Signal `%L` of `%L`.", m.declared, iface.declared.declared)
+                    builder.addKdoc("Signal `%L` of `%L`.", m.declared, declaredName)
                         .addSuperinterface(SIGNAL.parameterizedBy(payload.type))
                         .codecs(payload)
                         .addFunction(FunSpec.builder("init").addModifiers(KModifier.OVERRIDE).returns(payload.type).addStatement("return %L", channelInit(m, payload)).build())
                 }
                 i.hasEvent() -> {
                     val payload = eventPayload(m)
-                    builder.addKdoc("Event `%L` of `%L`.", m.declared, iface.declared.declared)
+                    builder.addKdoc("Event `%L` of `%L`.", m.declared, declaredName)
                         .addSuperinterface(EVENT.parameterizedBy(payload.type)).codecs(payload)
                 }
                 i.hasCommand() -> {
                     val arg = argument(m).payload
-                    builder.addKdoc("Command `%L` of `%L`.", m.declared, iface.declared.declared)
+                    builder.addKdoc("Command `%L` of `%L`.", m.declared, declaredName)
                         .addSuperinterface(COMMAND.parameterizedBy(arg.type)).codecs(arg)
                         .addFunction(clauseFun("require", ContractKind.CONTRACT_KIND_REQUIRE, m, arg, null))
                 }
                 i.hasQuery() && streamShape(m).let { it == StreamShapeKind.Reply || it == StreamShapeKind.Duplex } -> {
                     val arg = argument(m).payload
                     // A streamed reply has no one value an `ensure` clause reads, as in the Rust face.
-                    builder.addKdoc("Query `%L` of `%L`, whose reply is a stream.", m.declared, iface.declared.declared)
+                    builder.addKdoc("Query `%L` of `%L`, whose reply is a stream.", m.declared, declaredName)
                         .addSuperinterface(QUERY.parameterizedBy(arg.type, streamValue(replyStream(m))))
                         .codecs(arg)
                         .addFunction(clauseFun("require", ContractKind.CONTRACT_KIND_REQUIRE, m, arg, null))
@@ -1214,7 +1232,7 @@ class FacesEmitter internal constructor(
                 i.hasQuery() -> {
                     val arg = argument(m).payload
                     val reply = reply(m)
-                    builder.addKdoc("Query `%L` of `%L`.", m.declared, iface.declared.declared)
+                    builder.addKdoc("Query `%L` of `%L`.", m.declared, declaredName)
                         .addSuperinterface(QUERY.parameterizedBy(arg.type, reply.type))
                         .codecs(arg)
                         .codecs(reply, reply = true)
@@ -1223,7 +1241,7 @@ class FacesEmitter internal constructor(
                 }
                 i.hasFixed() -> {
                     val payload = named(i.fixed.named.takeIf { i.fixed.hasNamed() }, "fixed `${m.declared}`'s payload")
-                    builder.addKdoc("Fixed `%L` of `%L`.", m.declared, iface.declared.declared)
+                    builder.addKdoc("Fixed `%L` of `%L`.", m.declared, declaredName)
                         .addSuperinterface(FIXED.parameterizedBy(payload.type)).codecs(payload)
                 }
             }
@@ -1414,12 +1432,12 @@ class FacesEmitter internal constructor(
                 .apply { if (pollFace) addModifiers(KModifier.INTERNAL) else visibility() }
                 .addKdoc(
                     if (pollFace) {
-                        "The poll face of interface `%L`: a send returns a correlation, and an outcome is read without " +
+                        "The poll face of %L: a send returns a correlation, and an outcome is read without " +
                             "waiting. Internal: the clients and `serve` are built over it.\n\n%L"
                     } else {
-                        "The consumer face of interface `%L`, over exactly the ports its interactions need.\n\n%L"
+                        "The consumer face of %L, over exactly the ports its interactions need.\n\n%L"
                     },
-                    iface.declared.declared,
+                    subject,
                     catalogThrows("port", "the constructor makes the comparison once, before the port is used"),
                 )
                 .addTypeVariable(p)
@@ -1454,7 +1472,7 @@ class FacesEmitter internal constructor(
                         "Takes the next occurrence of any subscribed event of `%L`, or `null` when none is waiting. An " +
                             "occurrence of another interface, or of an ordinal this one does not declare, throws " +
                             "`ReadError.Contract(Contract.UnknownInteraction)`: the port has already consumed it.",
-                        iface.declared.declared,
+                        declaredName,
                     )
                     .addStatement("return %T.takeEvent(port)", self).build()
             }
@@ -1494,9 +1512,9 @@ class FacesEmitter internal constructor(
             val h = TypeVariableName("H", handlerBounds(wakes = true))
             return FunSpec.builder("serveAsync").addModifiers(KModifier.SUSPEND).addTypeVariable(h)
                 .addKdoc(
-                    "Serves interface `%L`'s calls, suspending between claims. It never returns normally: it ends by " +
+                    "Serves %L's calls, suspending between claims. It never returns normally: it ends by " +
                         "throwing `ProviderError`, as [serve] does, or by the cancellation of its coroutine.\n\n%L",
-                    iface.declared.declared,
+                    subject,
                     catalogThrows("handler", "the comparison is made once, before the members are registered"),
                 )
                 .addParameter("handler", h).addParameter("provider", ClassName(pkg, "${name}Provider"))
@@ -1562,9 +1580,9 @@ class FacesEmitter internal constructor(
          */
         private fun bindChecks(): FunSpec = FunSpec.builder("bindChecks").addModifiers(KModifier.INTERNAL)
             .addKdoc(
-                "Registers the check of every signal of interface `%L` with [port], so the runtime keeps a signal's " +
+                "Registers the check of every signal of %L with [port], so the runtime keeps a signal's " +
                     "last good value when a payload fails. Every client that reads signals calls it once per binding.",
-                iface.declared.declared,
+                subject,
             )
             .addParameter("port", SIGNAL_READER)
             // A `SignalReader` states no encoding: with several, the client passes its port's.
@@ -1647,9 +1665,9 @@ class FacesEmitter internal constructor(
             signalStates(Receiver(type, bounds, internal))
             return TypeSpec.classBuilder(type).visibility()
                 .addKdoc(
-                    "The suspending client of interface `%L`: each signal as a `StateFlow` of its samples, polled in " +
+                    "The suspending client of %L: each signal as a `StateFlow` of its samples, polled in " +
                         "[scope] on [grid] while it has a subscriber, an extension (#9, #76).\n\n%L",
-                    iface.declared.declared,
+                    subject,
                     catalogThrows("port", "the constructor makes the comparison once, before the port is used"),
                 )
                 .addTypeVariable(p)
@@ -1718,10 +1736,10 @@ class FacesEmitter internal constructor(
             val poll = ClassName(pkg, "${name}PollClient")
             val builder = TypeSpec.classBuilder(ClassName(pkg, "${name}Client")).visibility()
                 .addKdoc(
-                    "The blocking client of interface `%L`: each call waits on this thread for its outcome, at most " +
+                    "The blocking client of %L: each call waits on this thread for its outcome, at most " +
                         "its `timeout` when it is set, and throws `ClientError` for a failed call. Use it from one thread at " +
                         "a time. `timeout`, `nextEvent` and the subscriptions are extensions (#9).\n\n%L",
-                    iface.declared.declared,
+                    subject,
                     catalogThrows("port", "the comparison is made once, by the poll client the constructor builds"),
                 )
                 .addTypeVariable(p)
@@ -1746,7 +1764,7 @@ class FacesEmitter internal constructor(
             if (events.isNotEmpty()) {
                 subscriptions(receiver)
                 extensions.functions += receiver.extension("nextEvent").returns(self.nestedClass("Event").copy(nullable = true))
-                    .addKdoc("Waits for the next occurrence of any subscribed event of `%L`, or returns `null` at the client's `timeout`.", iface.declared.declared)
+                    .addKdoc("Waits for the next occurrence of any subscribed event of `%L`, or returns `null` at the client's `timeout`.", declaredName)
                     .addStatement("return %M(deadline(timeoutBound)) { waker ->", BLOCK_ON)
                     .addStatement("  port.wakeOn(%T.Event(%L), waker)", INTEREST, number())
                     .addStatement("  try { %T.takeEvent(port) } catch (e: %T) { throw %T.Read(e) }", self, READ_ERROR, CLIENT_ERROR)
@@ -1773,11 +1791,11 @@ class FacesEmitter internal constructor(
             val p = TypeVariableName("P", waitingBounds(streams = true))
             val builder = TypeSpec.classBuilder(ClassName(pkg, "${name}AsyncClient")).visibility()
                 .addKdoc(
-                    "The suspending client of interface `%L`: each call suspends until its outcome and throws `ClientError` " +
+                    "The suspending client of %L: each call suspends until its outcome and throws `ClientError` " +
                         "for a failed one; a cancelled call is forgotten. Calls run one at a time: a second concurrent call " +
                         "waits for the first, so use a second client over a second caller handle for concurrency. " +
                         "`nextEvent`, the subscriptions and each signal's state are extensions (#9, #76)%L.\n\n%L",
-                    iface.declared.declared,
+                    subject,
                     if (signals.isNotEmpty()) "; the signal states poll in [scope] on [grid] while they have a subscriber" else "",
                     catalogThrows("port", "the constructor makes the comparison once, before the port is used"),
                 )
@@ -1802,7 +1820,7 @@ class FacesEmitter internal constructor(
                     .addKdoc(
                         "Suspends until the next occurrence of any subscribed event of `%L`. Concurrent calls take " +
                             "occurrences one at a time.",
-                        iface.declared.declared,
+                        declaredName,
                     )
                     .addStatement("return _events.%M { %M({}) { waker ->", WITH_LOCK, AWAIT_POLL)
                     .addStatement("  _port.wakeOn(%T.Event(%L), waker)", INTEREST, number())
@@ -1879,7 +1897,7 @@ class FacesEmitter internal constructor(
         private fun eventType(): TypeSpec {
             val event = self.nestedClass("Event")
             val builder = TypeSpec.interfaceBuilder(event).addModifiers(KModifier.SEALED)
-                .addKdoc("One occurrence of an event of interface `%L`.", iface.declared.declared)
+                .addKdoc("One occurrence of an event of %L.", subject)
             for (m in events) {
                 val payload = eventPayload(m)
                 builder.addType(
@@ -1919,7 +1937,7 @@ class FacesEmitter internal constructor(
                     "Takes the next occurrence of any subscribed event of `%L` from [port], or `null` when none is " +
                         "waiting. An occurrence of another interface, or of an ordinal this one does not declare, throws " +
                         "`ReadError.Contract(Contract.UnknownInteraction)`: the port has already consumed it.",
-                    iface.declared.declared,
+                    declaredName,
                 )
                 .addCode(code.build()).build()
         }
@@ -1956,9 +1974,9 @@ class FacesEmitter internal constructor(
             val w = TypeVariableName("W", bounds)
             val builder = TypeSpec.classBuilder(ClassName(pkg, "${name}Publisher")).visibility()
                 .addKdoc(
-                    "The provider face of interface `%L`'s signals and events. `commit` and each signal's `invalidate` " +
+                    "The provider face of %L's signals and events. `commit` and each signal's `invalidate` " +
                         "and `touch` are extensions (#9).\n\n%L",
-                    iface.declared.declared,
+                    subject,
                     catalogThrows("port", "the constructor makes the comparison once, before the port is used"),
                 )
                 .addTypeVariable(w)
@@ -1999,7 +2017,7 @@ class FacesEmitter internal constructor(
 
         private fun provider(): TypeSpec {
             val builder = TypeSpec.interfaceBuilder(ClassName(pkg, "${name}Provider")).visibility()
-                .addKdoc("What an application implements to serve interface `%L`'s calls, driven by `serve` or `serveAsync`.", iface.declared.declared)
+                .addKdoc("What an application implements to serve %L's calls, driven by `serve` or `serveAsync`.", subject)
             for (m in commands) {
                 val argument = argument(m)
                 val arg = argument.payload
@@ -2172,7 +2190,7 @@ class FacesEmitter internal constructor(
                 .endControlFlow()
             return FunSpec.builder("dispatch")
                 .addKdoc(
-                    "Settles every claim of interface `%L` that is waiting, and returns how many the handler accepted, a " +
+                    "Settles every claim of %L that is waiting, and returns how many the handler accepted, a " +
                         "streamed query counting once its coroutine is started, before it settles. It " +
                         "does not wait. [buffer] holds the arguments and then the reply, so it is at least the " +
                         "`maxBufferSize` of the size table in [handler]'s encoding; a shorter one returns 0 and consumes nothing.\n\nEvery claim taken is settled: an unknown " +
@@ -2191,7 +2209,7 @@ class FacesEmitter internal constructor(
                         "cannot hold it. It takes at most [budget] claims, whether or not their settlement is accepted, " +
                         "except an oversized claim whose settlement is refused; when it stops at that bound, claims may " +
                         "still be waiting, and it calls [onBudgetSpent] (driftsys/ridl#568).",
-                    iface.declared.declared,
+                    subject,
                 )
                 .addModifiers(KModifier.INTERNAL).addTypeVariable(TypeVariableName("H", handlerBounds(wakes = streamed.isNotEmpty())))
                 .addParameter("handler", TypeVariableName("H")).addParameter("provider", provider).addParameter("buffer", BYTE_BUFFER)

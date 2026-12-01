@@ -19,12 +19,13 @@ of §4; `Codec.kt`, their FlatBuffers codec, `Proto3Codec.kt`, their proto3 code
 (#133), and `PodbufCodec.kt`, their podbuf codec (#134), each when the package's
 `encodings` names its encoding; `Transcode.kt`, the transcode functions between
 those codecs, when the manifest sets `transcode = true` (#136); and `Faces.kt`,
-the interaction face of §5 for every declared interface, with its clients and
-`serve`, over every encoding the package carries. With a deployment section in
-the request, `Instances.kt` holds the system's instance numbers (#137). No AIDL
-is generated; the last section below says why. `just dist` builds the
-distribution, and `ridl build --plugin kotlin=<path to bin/ridlc-gen-kotlin>`
-runs it.
+the interaction face of §5 for every interface shape that has a face, whether
+declared or a service's inline shape, over every encoding the package carries. A
+public shape with no supported interaction gets descriptors but no face. With a
+deployment section in the request, `Instances.kt` holds the system's instance
+numbers (#137). No AIDL is generated; the last section below says why.
+`just dist` builds the distribution, and
+`ridl build --plugin kotlin=<path to bin/ridlc-gen-kotlin>` runs it.
 
 A declaration the plugin cannot spell in Kotlin is refused with one error
 diagnostic naming it, and every refused declaration of the package is reported
@@ -64,9 +65,7 @@ its declaration or its call. A call's is the proto3 or podbuf state of its
 `request_sizes` or `reply_sizes`, which gives the `maxSize` of the call's tuple
 codec (`tupleBounds`). Those states and `Payload.sizes` also skip an interface
 whose payload has no finite bound in that encoding, below. The conformance
-module holds every table to the Rust backend's (`FaceSizesTest`). The model's
-`Service.declared` is not read either, so a service's inline shape gets no face
-(see `Faces.kt` below).
+module holds every table to the Rust backend's (`FaceSizesTest`).
 
 ## Generated code on Android
 
@@ -380,7 +379,7 @@ the Rust function of the same pair, byte for byte, refusals included.
 
 ### `Faces.kt`
 
-Per declared interface, the Rust face of the pinned release spelled in Kotlin
+Per interface shape, the Rust face of the pinned release spelled in Kotlin
 (ADR-0023): the descriptor `object <Iface> : Interface`, with its `MEMBERS`
 rows, a size table per encoding its package carries through `sizes(encoding)`,
 one correlation value class per call, the `Event` sealed interface, `dispatch`,
@@ -390,11 +389,17 @@ and `serve` and `serveAsync`; one descriptor object per interaction,
 `Encoded`; `<Iface>Publisher<W>`; and `<Iface>Provider`. `dispatch` settles as
 the Rust one does, a command before its provider method runs and a query after.
 
-A service's inline shape gets no face. Since ridl 0.24 (driftsys/ridl#1487) the
-Rust backend treats an inline shape as it treats a declared interface: under the
-same rules, it emits the descriptor, the member descriptors, the size tables and
-the face, named by `Service.declared`. This plugin does not read
-`Service.declared` yet, and skips an interface with no declared name.
+A service's inline shape follows the same rules as a declared interface. The
+plugin reads its spellings from `Service.declared` through `inline_of_service`,
+not from its global identity. As for a declared interface, the Kotlin class
+names use `camel_case`, and the descriptor's `name` preserves the declared
+spelling. An internal shape or one with no supported face interaction has
+descriptors and size tables but no face. A service that names existing
+interfaces does not add a descriptor or face of its own. Inline-service
+descriptors and faces require ridl 0.24.0 or later. When an older host omits
+`Service.declared`, the plugin warns, generates no descriptor or face for that
+inline shape, and generates the rest of the package. This departs from Rust,
+which refuses that input.
 
 Since ridl 0.10 (driftsys/ridl#887) a face reads its encoding from its port:
 each binding checks the port's `encoding` beside its catalog, and the claim and
@@ -552,9 +557,9 @@ driftsys/ridl#754 replaces both, through the `Propagation` hook.
   method's exception: a `Flow` that fails is how Kotlin stops one.
 - **A member with several stream parameters is left out of the face without a
   warning**, as the Rust backend leaves it out (driftsys/ridl#1224): no method,
-  no call, no typed descriptor, and `serve` registers it nowhere. Its row of
-  `members` stays, with its `streams`, and its size rows count its request and,
-  unless the reply is the stream, its reply.
+  no call, and `serve` registers it nowhere. Its descriptor implements
+  `Interaction` alone; its row of `members` stays, with its `streams`, and its
+  size rows count its request and, unless the reply is the stream, its reply.
 - **A channel's init is the signal's own `= value`** when it declares one over a
   named scalar, else the payload type's typl init, built from the model's `Init`
   facts. The Rust face always calls the payload's `Default`, and calls the
@@ -686,8 +691,9 @@ these names and runs the value objects it can reach.
 Where two names the plugin spells from ridl names meet in one Kotlin namespace,
 no rename is the plugin's to make, and the package is refused with one message
 naming both sources, then "rename one of them" (#18, step 2.2 of the design's
-rule). `ridl check` refuses none of these: each is met by the Kotlin output
-alone. Two namespaces are checked:
+rule). The table includes a service's inline shape. The plugin checks only
+Kotlin name collisions; the Rust backend checks Rust names when `ridl build`
+emits Rust. Two Kotlin namespaces are checked:
 
 - **The package's classes and objects**, across `Types.kt`, `Codec.kt`,
   `Proto3Codec.kt`, `PodbufCodec.kt`, `Transcode.kt` and `Faces.kt`: a

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import ridl.codegen.kotlin.types.DocParts
 import ridl.codegen.kotlin.types.Links
+import ridl.codegen.kotlin.types.InterfaceOutputs
 import ridl.codegen.v1.ModelOuterClass.Arm
 import ridl.codegen.v1.ModelOuterClass.CommandShape
 import ridl.codegen.v1.ModelOuterClass.Constant
@@ -85,7 +86,7 @@ class DocsTest {
         .addInterfaces(Interface.newBuilder().setDeclared(spelled("Hush")))
         .build()
 
-    private val links = Links(model, "com.example.demo", faced = setOf(0))
+    private val links = Links(model, "com.example.demo", InterfaceOutputs(described = setOf(0), faced = setOf(0)))
 
     @Test
     fun `each target resolves to the Kotlin path of what the plugin emits for it`() {

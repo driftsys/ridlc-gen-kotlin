@@ -1,13 +1,16 @@
 package ridl.conformance
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import ridl.codegen.kotlin.Generator
 import ridl.codegen.kotlin.Wire
 import java.nio.file.Path
+import kotlin.io.path.readText
 
 /**
  * docs/design.md §7, "The face round-trips on the loopback": the generated
@@ -41,5 +44,33 @@ class FacesTest {
             val failures = compiled.classLoader!!.loadClass(facade).getMethod("probe").invoke(null) as List<String>
             assertEquals(emptyList<String>(), failures)
         }
+    }
+
+    @Test
+    fun `inline service descriptors and faces follow Rust's output`() {
+        val name = "inline-services"
+        val rust = Harness.build(Harness.copyOf(name, work.resolve("input")), work.resolve("rust"), "--emit", "rust")
+            .resolve("inline.services.rs").readText()
+        val request = Wire.readRequest(Harness.capturedRequest(name, work.resolve("capture")))
+        val response = Generator.generate(request)
+        assertEquals(emptyList<String>(), response.diagnosticsList.map { it.message })
+        val kotlin = response.filesList.single { it.path.endsWith("/Faces.kt") }.text
+        val descriptors = setOf(
+            "Status", "StatusLevel", "ControlPanel", "ControlPanelLevel", "ControlPanelAlert",
+            "ControlPanelSetLimits", "ControlPanelReadLevel", "Calibration", "CalibrationBaseline",
+        )
+        val rustStructs = Regex("""(?m)^pub struct (\w+);$""").findAll(rust).map { it.groupValues[1] }.toSet()
+        val kotlinObjects = Regex("""(?m)^public object (\w+) : """).findAll(kotlin).map { it.groupValues[1] }.toSet()
+        assertEquals(descriptors, rustStructs)
+        assertEquals(rustStructs, kotlinObjects)
+        val rustModules = Regex("""(?m)^pub mod (\w+) \{""").findAll(rust).map { it.groupValues[1] }.toSet()
+        for ((iface, module) in listOf("ControlPanel" to "control_panel", "Status" to "status", "Calibration" to "calibration", "Monitor" to "monitor")) {
+            val hasClient = Regex("""(?m)^public class ${iface}Client\b""").containsMatchIn(kotlin)
+            assertEquals(module in rustModules, hasClient, iface)
+        }
+        val kotlinClasses = Regex("""(?m)^public class (\w+)\b""").findAll(kotlin).map { it.groupValues[1] }.toSet()
+        assertTrue("ControlPanelPublisher" in kotlinClasses)
+        assertTrue("ControlPanelAsyncClient" in kotlinClasses)
+        assertFalse("CalibrationAsyncClient" in kotlinClasses)
     }
 }

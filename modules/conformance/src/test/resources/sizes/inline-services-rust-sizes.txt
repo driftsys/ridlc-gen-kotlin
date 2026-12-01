@@ -1,0 +1,3 @@
+inline.services.Calibration FlatBuffers reservations=[0] maxBuffer=0 eventBuffer=0
+inline.services.ControlPanel FlatBuffers reservations=[43, 43, 53, 86] maxBuffer=53 eventBuffer=43
+inline.services.Status FlatBuffers reservations=[43] maxBuffer=0 eventBuffer=0
