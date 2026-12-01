@@ -5,6 +5,7 @@ import org.junit.jupiter.api.TestFactory
 import ridl.rt.conformance.Factory
 import ridl.rt.conformance.claimForgetSuite
 import ridl.rt.conformance.coherentSuite
+import ridl.rt.conformance.raiseAtSuite
 import ridl.rt.conformance.scannableSuite
 import ridl.rt.conformance.signalWakeSuite
 import ridl.rt.conformance.streamsSuite
@@ -43,6 +44,11 @@ class ConformanceTest {
         override fun failNextSettle(runtime: Loopback): Unit = runtime.failNextSettle()
     }
 
+    private object LateFactory : Factory<Loopback> by LoopbackFactory {
+        override fun runtime(catalog: CatalogRef): Loopback =
+            LoopbackFactory.runtime(catalog).also { it.advance(Duration(5_000)) }
+    }
+
     @TestFactory
     fun `the ports every runtime presents`(): List<DynamicTest> = suite(LoopbackFactory)
 
@@ -54,6 +60,12 @@ class ConformanceTest {
 
     @TestFactory
     fun `the signal wake extension`(): List<DynamicTest> = signalWakeSuite(LoopbackFactory)
+
+    @TestFactory
+    fun `the event raise at extension`(): List<DynamicTest> = raiseAtSuite(LoopbackFactory)
+
+    @TestFactory
+    fun `the event raise at extension with a nonzero start time`(): List<DynamicTest> = raiseAtSuite(LateFactory)
 
     @TestFactory
     fun `the wakeable extension`(): List<DynamicTest> = wakeableSuite(LoopbackFactory)

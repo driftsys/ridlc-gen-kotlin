@@ -20,6 +20,7 @@ import ridl.rt.error.Transport
 import ridl.rt.port.Caller
 import ridl.rt.port.ClaimForget
 import ridl.rt.port.ClaimId
+import ridl.rt.port.Clock
 import ridl.rt.port.Handler
 import ridl.rt.port.Interest
 import ridl.rt.port.Pull
@@ -94,6 +95,79 @@ class PortsTest {
     fun `the clock refuses to run backwards`() {
         val e = assertThrows<IllegalArgumentException> { runtime().advance(Duration(-1)) }
         assertTrue(e.message!!.startsWith("the clock advances forward"))
+    }
+
+    @Test
+    fun `envelopes use the supplied clock without stepping back`() {
+        var micros = 1_000L
+        val clock = object : Clock {
+            override fun now() = Timestamp(micros)
+        }
+        val rt = Loopback.withClock(catalog(), ClockSource.Supplied(clock))
+        val sink = rt.sink()
+        rt.subscribe(iface, listOf(ord))
+        assertEquals(Timestamp(1_000), sink.now())
+
+        micros = 900
+        sink.raise(iface, ord, bytes(1), null)
+        assertEquals(Timestamp(1_000), rt.next(out(8))!!.envelope.stamp)
+        micros = 1_100
+        sink.raiseAt(iface, ord, bytes(2), null, Timestamp(1_100))
+        assertEquals(Timestamp(1_100), rt.next(out(8))!!.envelope.stamp)
+        assertThrows<IllegalStateException> { rt.advance(Duration(1)) }
+    }
+
+    @Test
+    fun `failed clock reads on send do not consume call slots`() {
+        var failuresLeft = Loopback.SLOTS
+        val failure = IllegalStateException("clock read failed")
+        val clock = object : Clock {
+            override fun now(): Timestamp {
+                if (failuresLeft-- > 0) throw failure
+                return Timestamp(1_000)
+            }
+        }
+        val rt = Loopback.withClock(catalog(), ClockSource.Supplied(clock))
+        repeat(Loopback.SLOTS) {
+            assertEquals(failure, assertThrows<IllegalStateException> { rt.command(iface, ord, bytes(1), null) })
+        }
+        repeat(Loopback.SLOTS) { rt.command(iface, ord, bytes(1), null) }
+        failuresLeft = 1
+        assertThrows<SendError.Busy> { rt.command(iface, ord, bytes(1), null) }
+    }
+
+    @Test
+    fun `the system clock reads UTC plus the TAI offset`() {
+        assertEquals(Duration(37_000_000), TAI_MINUS_UTC)
+        val rt = Loopback.withClock(catalog(), ClockSource.System)
+        val start = System.currentTimeMillis() * 1_000
+        val stamp = rt.now().micros - TAI_MINUS_UTC.micros
+        val end = System.currentTimeMillis() * 1_000 + 999
+        assertTrue(stamp in start..end)
+        assertThrows<IllegalStateException> { rt.advance(Duration(1)) }
+    }
+
+    @Test
+    fun `event stamps are shared across sinks and only admitted events record a stamp`() {
+        val rt = runtime()
+        rt.setLimit(iface, ord, 1)
+        rt.advance(Duration(1_000))
+        rt.subscribe(iface, listOf(ord))
+        val first = rt.sink()
+        val second = rt.attach()
+        first.raiseAt(iface, ord, bytes(1), null, Timestamp(500))
+        assertEquals(
+            RaiseError.InvalidStamp,
+            assertThrows<RaiseError> { second.raiseAt(iface, ord, bytes(1, 2), null, Timestamp(400)) },
+        )
+        assertEquals(
+            RaiseError.TooLarge(1),
+            assertThrows<RaiseError> { second.raiseAt(iface, ord, bytes(1, 2), null, Timestamp(700)) },
+        )
+        second.raiseAt(iface, ord, bytes(2), null, Timestamp(600))
+        assertEquals(Timestamp(500), rt.next(out(8))!!.envelope.stamp)
+        assertEquals(Timestamp(600), rt.next(out(8))!!.envelope.stamp)
+        assertNull(rt.next(out(8)))
     }
 
     @Test

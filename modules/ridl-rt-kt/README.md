@@ -59,6 +59,12 @@ Cancellation only removes registrations still in the port. A callback already
 taken by a concurrent commit may run after `cancelPublishWake` or a loopback
 attachment's `close()` returns.
 
+ridl 0.24.0 also adds `port::EventRaiseAt`, an optional `EventSink` extension.
+`raiseAt` takes the occurrence's original stamp. A stamp later than `now` or
+earlier than the last stamp on the same event throws `RaiseError.InvalidStamp`
+without raising an occurrence or consuming a sequence number. Equal stamps are
+accepted. Plain `raise` uses `now` and updates the same stamp history.
+
 ridl-rt 0.10 (driftsys/ridl#851, #887) replaces E11.19's `EncodedSizes`,
 `PayloadInfo.maxSize`, `Encoding.maxSize`, `Member.reservation` and `Unsized`
 with a size table per codec: `Sizes`, which a generated descriptor gives through
@@ -186,6 +192,10 @@ check compiled this module, `ridl-rt-kt-loopback`, `ridl-rt-kt-coroutines`,
   stack trace; its data-less variants are `data object`s. `Contract` and
   `Transport` extend `CallError`, so a `when` over a call error names its two
   arms or every variant of both.
+- **`RaiseError.InvalidStamp` breaks exhaustive Kotlin `when` expressions.** A
+  `when` over `RaiseError` that listed every previous variant without an `else`
+  must add a branch for `InvalidStamp` or an `else`. Rust's `RaiseError` is
+  `#[non_exhaustive]`, so callers already need a fallback arm.
 - **`Cause`, `Detection` and `Freshness` are sealed**, not `enum class`, because
   `Detected`, `InvalidValue` and `Stale` carry data as the Rust variants do.
   `Detection` is an error, so `Occurrence.payload` is a Kotlin `Result`.

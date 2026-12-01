@@ -15,7 +15,7 @@ import ridl.rt.port.Clock
 import ridl.rt.port.CoherentSignals
 import ridl.rt.port.Correlation
 import ridl.rt.port.Encoded
-import ridl.rt.port.EventSink
+import ridl.rt.port.EventRaiseAt
 import ridl.rt.port.EventSource
 import ridl.rt.port.FixedReader
 import ridl.rt.port.Handler
@@ -43,7 +43,7 @@ import java.nio.ByteBuffer
  * It presents the ports of the Rust attachment, over role handles of its own
  * on the catalog's store: no handle can be taken out of it. While open, a listener can
  * read, subscribe and call, but cannot publish, raise, serve or take a claim:
- * `set`, `invalidate`, `touch`, `raise` and `serve` throw `NotOwner`, its
+ * `set`, `invalidate`, `touch`, `raise`, `raiseAt` and `serve` throw `NotOwner`, its
  * `commit` does nothing and its `nextClaim` is always `null`.
  *
  * [close] cancels the attachment's pending publish wakes and closes its handles,
@@ -57,7 +57,7 @@ public class Attachment internal constructor(
     ports: Handles,
     private val reservation: Reservation,
     private val listener: Boolean,
-) : Encoded, Clock, SignalReader, FixedReader, ScannableSignals, CoherentSignals, SignalWake, SignalWriter, EventSource, EventSink,
+) : Encoded, Clock, SignalReader, FixedReader, ScannableSignals, CoherentSignals, SignalWake, SignalWriter, EventSource, EventRaiseAt,
     Caller, Handler, Wakeable, AutoCloseable {
     private var held: Handles? = ports
 
@@ -120,6 +120,12 @@ public class Attachment internal constructor(
         val ports = ports
         if (listener) throw RaiseError.NotOwner
         ports.sink.raise(iface, ord, bytes, trace)
+    }
+
+    override fun raiseAt(iface: InterfaceNo, ord: Ordinal, bytes: ByteBuffer, trace: TraceContext?, stamp: Timestamp) {
+        val ports = ports
+        if (listener) throw RaiseError.NotOwner
+        ports.sink.raiseAt(iface, ord, bytes, trace, stamp)
     }
 
     override fun command(iface: InterfaceNo, ord: Ordinal, args: ByteBuffer, trace: TraceContext?): Correlation =
