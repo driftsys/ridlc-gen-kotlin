@@ -201,6 +201,11 @@ seven cases of the `raise_at` arm. There are 135 cases in all.
   Kotlin waker calls back from another thread, which a runtime holding its
   monitor blocks, and gives up after a second. It counts only a wake on the
   thread that made the change, which Rust's thread-local probe checks.
+- **A refused future stamp is checked further.** Rust's
+  `a_stamp_later_than_now_is_refused` checks only that nothing is queued. The
+  Kotlin case then raises at `now()` and checks that the occurrence has sequence
+  1, so a runtime that draws a sequence number or records the stamp of a refused
+  raise fails it.
 - docs/design.md §6 lists no conformance suite for the runtime: this module is
   added by lane F (driftsys/ridl's `docs/wip/2026-09-25-lane-f-driver.md`, item
   K5).
