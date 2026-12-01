@@ -166,6 +166,10 @@ internal class Store {
         val changedAt: ULong,
     )
 
+    // A task still has one waker per interface when several handles register it.
+    // A null owner is a registration that is not tied to an attachment.
+    private class PublishWake(val waker: Waker, val owners: MutableSet<ReaderHandle?>)
+
     private class QueuedEvent(val key: Key, val bytes: ByteArray, val envelope: Envelope, val trace: TraceContext?)
 
     /**
@@ -338,6 +342,7 @@ internal class Store {
     private var now = Timestamp(0)
     private val signals = TreeMap<Key, SignalEntry>()
     private val generations = TreeMap<InterfaceNo, ULong>()
+    private val publishWakers = TreeMap<InterfaceNo, MutableList<PublishWake>>()
     private val fixed = TreeMap<Key, ByteArray>()
     private val sources = TreeMap<Int, SourceState>()
     private var nextSourceId = 0
@@ -445,13 +450,14 @@ internal class Store {
      * and one timestamp per interface touched, and one sequence number per
      * channel published, taken from the writer's own counters.
      */
-    fun commit(staged: TreeMap<Key, Staged>, seqs: MutableMap<Key, ULong>) {
+    fun commit(staged: TreeMap<Key, Staged>, seqs: MutableMap<Key, ULong>, wake: MutableList<Waker>) {
         val stamp = now
         // A touch of a channel with no publication re-affirms nothing. It is
         // dropped before the generation advances, so a commit of only such
         // touches changes nothing at all.
         staged.entries.removeIf { (key, op) -> op is Staged.Touch && key !in signals }
-        for (iface in staged.keys.map { it.iface }.toSortedSet()) {
+        val touched = staged.keys.map { it.iface }.toSortedSet()
+        for (iface in touched) {
             generations[iface] = (generations[iface] ?: 0u) + 1u
         }
         for ((key, op) in staged) {
@@ -469,7 +475,32 @@ internal class Store {
             signals[key] = SignalEntry(bytes, Envelope(stamp, seq), provenance, generations.getValue(key.iface))
         }
         staged.clear()
+        for (iface in touched) {
+            publishWakers.remove(iface)?.mapTo(wake) { it.waker }
+        }
     }
+
+    fun wakeOnPublish(iface: InterfaceNo, waker: Waker, owner: ReaderHandle? = null) {
+        val stored = publishWakers.getOrPut(iface) { mutableListOf() }
+        val existing = stored.firstOrNull { it.waker === waker }
+        if (existing == null) stored.add(PublishWake(waker, mutableSetOf(owner)))
+        else existing.owners.add(owner)
+    }
+
+    fun cancelPublishWake(iface: InterfaceNo, waker: Waker) {
+        val stored = publishWakers[iface] ?: return
+        stored.removeIf { it.waker === waker }
+        if (stored.isEmpty()) publishWakers.remove(iface)
+    }
+
+    fun cancelOwnedPublishWakes(owner: ReaderHandle) {
+        publishWakers.values.removeIf { stored ->
+            stored.removeIf { it.owners.remove(owner) && it.owners.isEmpty() }
+            stored.isEmpty()
+        }
+    }
+
+    internal fun publishWakeCount(iface: InterfaceNo): Int = publishWakers[iface]?.size ?: 0
 
     fun generation(iface: InterfaceNo): ULong = generations[iface] ?: 0u
 

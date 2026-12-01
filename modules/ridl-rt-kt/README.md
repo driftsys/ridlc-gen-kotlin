@@ -53,6 +53,12 @@ for the `Timing` and `Member` accessors: they read `min` and `max`, they give no
 staleness bound to a member with no timing, and they double the bound of a
 strict period.
 
+ridl 0.24.0 adds `port::SignalWake`, an optional `SignalReader` extension that
+wakes registered tasks once after the next signal publication on an interface.
+Cancellation only removes registrations still in the port. A callback already
+taken by a concurrent commit may run after `cancelPublishWake` or a loopback
+attachment's `close()` returns.
+
 ridl 0.24.0 adds `ridl.rt.attach` for component attach tables and port sources.
 `AttachTest` covers the tests in Rust's `attach.rs`; the generated binds are
 tested in the conformance module.

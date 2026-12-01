@@ -6,14 +6,14 @@
 // split: the five roles with a mutating method take a handle each, and the six
 // whose methods only read share one.
 //
-// | Handle          | Port roles beside `Attached` and `Wakeable`                                   | Kinds of key it stores                         | Threading            |
-// | --------------- | ----------------------------------------------------------------------------- | ---------------------------------------------- | -------------------- |
-// | `ReaderHandle`  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals` | none                                           | any threads at once  |
-// | `WriterHandle`  | `SignalWriter`                                                                | none                                           | one thread at a time |
-// | `SourceHandle`  | `EventSource`                                                                 | `Event`, one waker                             | one thread at a time |
-// | `SinkHandle`    | `EventSink`                                                                   | none                                           | one thread at a time |
-// | `CallerHandle`  | `Clock`, `Caller`                                                             | `Outcome` with each call, `Slot`               | one thread at a time |
-// | `HandlerHandle` | `Handler`                                                                     | `Claim`, one waker; one forget waker per claim | one thread at a time |
+// | Handle          | Port roles beside `Attached` and `Wakeable`                                                 | Kinds of key it stores                         | Threading            |
+// | --------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------- |
+// | `ReaderHandle`  | `Clock`, `SignalReader`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake` | one publish waker per task per interface       | any threads at once  |
+// | `WriterHandle`  | `SignalWriter`                                                                              | none                                           | one thread at a time |
+// | `SourceHandle`  | `EventSource`                                                                               | `Event`, one waker                             | one thread at a time |
+// | `SinkHandle`    | `EventSink`                                                                                 | none                                           | one thread at a time |
+// | `CallerHandle`  | `Clock`, `Caller`                                                                           | `Outcome` with each call, `Slot`               | one thread at a time |
+// | `HandlerHandle` | `Handler`                                                                                   | `Claim`, one waker; one forget waker per claim | one thread at a time |
 //
 // `Encoded` is on every handle too: each carries the encoding its runtime was
 // made with, the payload bytes staying opaque to it (driftsys/ridl#887).
@@ -74,6 +74,7 @@ import ridl.rt.port.ReadError
 import ridl.rt.port.ScannableSignals
 import ridl.rt.port.SettleError
 import ridl.rt.port.SignalReader
+import ridl.rt.port.SignalWake
 import ridl.rt.port.SignalWriter
 import ridl.rt.port.StreamCaller
 import ridl.rt.port.StreamHandler
@@ -111,14 +112,16 @@ private inline fun <T> Store.waking(block: Store.(MutableList<Waker>) -> T): T {
 
 /**
  * The read-only port roles: `Attached`, `Clock`, `SignalReader`,
- * `FixedReader`, and the two signal extensions. Safe to share between
+ * `FixedReader`, and the three signal extensions. Safe to share between
  * threads, so a face that needs only `SignalReader` can be built over it.
  */
 public class ReaderHandle internal constructor(
     private val store: Store,
     override val catalog: CatalogRef,
     override val encoding: Encoding,
-) : Encoded, Clock, SignalReader, FixedReader, ScannableSignals, CoherentSignals, Wakeable {
+) : Encoded, Clock, SignalReader, FixedReader, ScannableSignals, CoherentSignals, SignalWake, Wakeable {
+    private var attachmentPublishWakesClosed = false
+
     override fun now(): Timestamp = store.locked { now() }
 
     /** Wakes every key at once: no role of this handle observes one. */
@@ -144,6 +147,26 @@ public class ReaderHandle internal constructor(
         out: ByteBuffer,
         samples: Array<RawSample?>,
     ): Int = store.locked { readCoherent(iface, ords, out, samples) }
+
+    override fun wakeOnPublish(iface: InterfaceNo, waker: Waker): Unit = store.locked { wakeOnPublish(iface, waker) }
+
+    override fun cancelPublishWake(iface: InterfaceNo, waker: Waker): Unit = store.locked { cancelPublishWake(iface, waker) }
+
+    internal fun wakeOnPublishForAttachment(iface: InterfaceNo, waker: Waker) {
+        store.locked {
+            check(!attachmentPublishWakesClosed) { "this Attachment was closed" }
+            wakeOnPublish(iface, waker, owner = this@ReaderHandle)
+        }
+    }
+
+    internal fun closeAttachmentPublishWakes() {
+        store.locked {
+            attachmentPublishWakesClosed = true
+            cancelOwnedPublishWakes(this@ReaderHandle)
+        }
+    }
+
+    internal fun publishWakeCount(iface: InterfaceNo): Int = store.locked { publishWakeCount(iface) }
 }
 
 /**
@@ -182,7 +205,17 @@ public class WriterHandle internal constructor(
     }
 
     override fun commit() {
-        store.locked { commit(staged, seqs) }
+        val wakers = store.wakeList { commit(staged, seqs, it) }
+        var failure: Throwable? = null
+        for (waker in wakers) {
+            try {
+                waker.wake()
+            } catch (e: Throwable) {
+                if (failure == null) failure = e
+                else if (failure !== e) failure.addSuppressed(e)
+            }
+        }
+        failure?.let { throw it }
     }
 
     /** Wakes every key at once: no role of this handle observes one. */

@@ -69,6 +69,7 @@ import ridl.rt.port.SendError
 import ridl.rt.port.ServeError
 import ridl.rt.port.SettleError
 import ridl.rt.port.SignalReader
+import ridl.rt.port.SignalWake
 import ridl.rt.port.SignalWriter
 import ridl.rt.port.StreamCaller
 import ridl.rt.port.StreamHandler
@@ -319,6 +320,10 @@ class CorrespondenceTest {
         Row(
             "ridl_rt::port::CoherentSignals", CoherentSignals::class,
             members = listOf("read_coherent"), extends = listOf(SignalReader::class),
+        ),
+        Row(
+            "ridl_rt::port::SignalWake", SignalWake::class,
+            members = listOf("wake_on_publish", "cancel_publish_wake"), extends = listOf(SignalReader::class),
         ),
         Row("ridl_rt::port::Wakeable", Wakeable::class, members = listOf("wake_on")),
         Row("ridl_rt::port::Interest", Interest::class, variants = listOf("Outcome", "Slot", "Event", "Claim", "Stream", "ClaimStream")),

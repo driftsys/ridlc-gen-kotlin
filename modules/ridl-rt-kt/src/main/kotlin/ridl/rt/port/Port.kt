@@ -137,8 +137,10 @@ public interface SignalWriter : Attached {
     public fun touch(iface: InterfaceNo, ord: Ordinal)
 
     /**
-     * Publishes everything staged. It cannot fail: a caller learns that the
-     * runtime is gone from [WriteError.Detached] on a later stage call.
+     * Publishes everything staged. A caller learns that the runtime is gone
+     * from [WriteError.Detached] on a later stage call, not from this call.
+     * An exception thrown by a waker propagates after publication is complete,
+     * as a panic does in Rust's `Waker::wake`.
      */
     public fun commit()
 }
@@ -611,6 +613,35 @@ public interface CoherentSignals : SignalReader {
      * @throws ReadError.TooFewSamples when [samples] is shorter than [ords].
      */
     public fun readCoherent(iface: InterfaceNo, ords: List<Ordinal>, out: ByteBuffer, samples: Array<RawSample?>): Int
+}
+
+/**
+ * Extension: a wake when a signal of an interface is published.
+ * `ridl_rt::port::SignalWake`. A consumer waiting for the next publication
+ * registers a waker and reads the signals again when it wakes. The Rust
+ * `ridl-rt-timed` consumer requires this extension.
+ */
+public interface SignalWake : SignalReader {
+    /**
+     * Registers [waker] to be woken once, after the next commit that sets or
+     * invalidates a signal of [iface], or touches one that already has a
+     * publication. A touch of a signal with no publication changes nothing
+     * and wakes nothing. The commit removes the registration before invoking
+     * the waker, so a consumer registers again before waiting. Registering the same
+     * [Waker] object for the same interface adds nothing; any other
+     * registration adds a waker. An exception thrown by the waker propagates
+     * from [SignalWriter.commit] after publication is complete.
+     */
+    public fun wakeOnPublish(iface: InterfaceNo, waker: Waker)
+
+    /**
+     * Removes the registration if [wakeOnPublish] stored that same [waker]
+     * object for [iface] and a commit has not already removed it. A waker
+     * already taken by a concurrent commit may run after this call returns.
+     * A consumer calls this when it is dropped so the port does not keep its
+     * pending registration.
+     */
+    public fun cancelPublishWake(iface: InterfaceNo, waker: Waker)
 }
 
 /**

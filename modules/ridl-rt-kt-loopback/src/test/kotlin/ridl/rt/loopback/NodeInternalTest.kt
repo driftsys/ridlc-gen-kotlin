@@ -27,6 +27,7 @@ import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The tests of `crates/ridl-loopback/src/node.rs` that reach inside a node,
@@ -88,6 +89,51 @@ class NodeInternalTest {
             ),
             samples.toList(),
         )
+    }
+
+    @Test
+    fun `attachment cancel and close remove pending publish wakers immediately`() {
+        val iface = InterfaceNo(1u)
+        val ord = Ordinal(1u)
+        val store = Loopback(catalog)
+        val n = node(1, 3, store = store)
+        val attachment = n.attach(id(1), catalog)
+        val publisher = n.attach(id(3), catalog)
+        val reader = store.reader()
+        val wakes = AtomicInteger()
+        val waker = Waker { wakes.incrementAndGet() }
+
+        attachment.wakeOnPublish(iface, waker)
+        assertEquals(1, reader.publishWakeCount(iface))
+        attachment.cancelPublishWake(iface, waker)
+        assertEquals(0, reader.publishWakeCount(iface))
+
+        attachment.wakeOnPublish(iface, waker)
+        assertEquals(1, reader.publishWakeCount(iface))
+        attachment.close()
+        assertEquals(0, reader.publishWakeCount(iface))
+        assertThrows<IllegalStateException> { attachment.cancelPublishWake(iface, waker) }
+
+        publisher.set(iface, ord, bytes(1))
+        publisher.commit()
+        assertEquals(0, wakes.get())
+    }
+
+    @Test
+    fun `closing an attachment keeps the same task registered by another handle`() {
+        val iface = InterfaceNo(1u)
+        val store = Loopback(catalog)
+        val attachment = node(1, store = store).attach(id(1), catalog)
+        val wakes = AtomicInteger()
+        val waker = Waker { wakes.incrementAndGet() }
+        attachment.wakeOnPublish(iface, waker)
+        store.wakeOnPublish(iface, waker)
+        assertEquals(1, store.reader().publishWakeCount(iface))
+        attachment.close()
+        assertEquals(1, store.reader().publishWakeCount(iface))
+        store.set(iface, Ordinal(1u), bytes(1))
+        store.commit()
+        assertEquals(1, wakes.get())
     }
 
     @OptIn(DebugIdentity::class)

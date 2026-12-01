@@ -6,6 +6,7 @@ import ridl.rt.conformance.Factory
 import ridl.rt.conformance.claimForgetSuite
 import ridl.rt.conformance.coherentSuite
 import ridl.rt.conformance.scannableSuite
+import ridl.rt.conformance.signalWakeSuite
 import ridl.rt.conformance.streamsSuite
 import ridl.rt.conformance.suite
 import ridl.rt.conformance.traceSuite
@@ -50,6 +51,9 @@ class ConformanceTest {
 
     @TestFactory
     fun `the coherent signals extension`(): List<DynamicTest> = coherentSuite(LoopbackFactory)
+
+    @TestFactory
+    fun `the signal wake extension`(): List<DynamicTest> = signalWakeSuite(LoopbackFactory)
 
     @TestFactory
     fun `the wakeable extension`(): List<DynamicTest> = wakeableSuite(LoopbackFactory)
