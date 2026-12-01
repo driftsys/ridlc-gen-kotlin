@@ -12,14 +12,14 @@ import ridl.descriptor.deployment.Endpoint
 import ridl.descriptor.deployment.FILE_IDENTIFIER as DEPLOYMENT_IDENTIFIER
 
 /** A FlatBuffers object: a string, a byte vector, a vector of references, or a table whose fields are `Int` scalars, objects, or absent. */
-internal sealed interface Node
-internal class Str(val text: String) : Node
-internal class Bytes(val bytes: ByteArray) : Node
-internal class Vec(val items: List<Node>) : Node
-internal class Tab(val fields: List<Any?>) : Node
+public sealed interface Node
+public class Str(public val text: String) : Node
+public class Bytes(public val bytes: ByteArray) : Node
+public class Vec(public val items: List<Node>) : Node
+public class Tab(public val fields: List<Any?>) : Node
 
 /** A vector of `uint32`, its elements stored inline. */
-internal class U32s(val values: List<Long>) : Node
+public class U32s(public val values: List<Long>) : Node
 
 /**
  * Writes [root] after the root offset and [identifier], each object after
@@ -28,7 +28,7 @@ internal class U32s(val values: List<Long>) : Node
  * buffer with zeros at its end, which no reader reaches. Every scalar takes
  * four bytes; a reader of a `bool` or a `ubyte` reads the low byte.
  */
-internal fun write(root: Node, identifier: String, size: Int = 0): ByteArray {
+public fun write(root: Node, identifier: String, size: Int = 0): ByteArray {
     val out = ArrayList<Byte>()
     fun u16(v: Int) { out.add(v.toByte()); out.add((v shr 8).toByte()) }
     fun u32(v: Int) { u16(v and 0xFFFF); u16(v ushr 16) }
@@ -107,7 +107,7 @@ private fun <T> tables(items: List<T>, each: (T) -> Node): Vec = Vec(items.map(e
 private fun strings(items: List<String>): Vec = Vec(items.map(::Str))
 
 /** [catalog] as a catalog descriptor. */
-internal fun encode(catalog: Catalog): ByteArray = write(catalogNode(catalog), FILE_IDENTIFIER)
+public fun encode(catalog: Catalog): ByteArray = write(catalogNode(catalog), FILE_IDENTIFIER)
 
 private fun catalogNode(c: Catalog): Node = Tab(
     listOf(
@@ -135,7 +135,7 @@ private fun memberNode(m: Member): Node = Tab(
 private fun sizeNode(s: MaxSize): Node = Tab(listOf(tag(s.encoding), scalar(s.bytes), tag(s.state), tag(s.cause)))
 
 /** [deployment] as a deployment descriptor. */
-internal fun encode(deployment: Deployment): ByteArray = write(deploymentNode(deployment), DEPLOYMENT_IDENTIFIER)
+public fun encode(deployment: Deployment): ByteArray = write(deploymentNode(deployment), DEPLOYMENT_IDENTIFIER)
 
 private fun deploymentNode(d: Deployment): Node = Tab(
     listOf(
