@@ -344,8 +344,9 @@ public data class Member(
      * default existed.
      *
      * The `max` is returned whatever the kind; on a `signal` it is the
-     * staleness bound and on an `event` the time to live (ridl §9), neither
-     * of which is a call deadline, so call it on a `command` or a `query`.
+     * staleness bound under a range and the period under a strict period, and
+     * on an `event` the time to live (ridl §9), none of which is a call
+     * deadline, so call it on a `command` or a `query`.
      */
     public fun callDeadline(): Duration? = timing?.max
 
@@ -405,7 +406,8 @@ public enum class TimingMode {
  * A member's timing (ridl §9). `ridl_rt::contract::Timing`.
  *
  * `max` is the staleness bound of a signal, the time to live of an event, and
- * the response bound of a call. Under [TimingMode.StrictPeriodic], `min` and
+ * the response bound of a call. Under a strict period the staleness bound is
+ * twice `max` ([stalenessBound]). Under [TimingMode.StrictPeriodic], `min` and
  * `max` both hold the period.
  */
 public data class Timing(
@@ -426,13 +428,28 @@ public data class Timing(
     public fun rateFloor(): Duration? = min
 
     /**
-     * The staleness bound: [max], the longest a signal's value stays fresh
-     * without a new publication (ridl §9). `null` when the range declares no
-     * upper bound. Under [TimingMode.StrictPeriodic] it is the period. `max` is
-     * read whatever the member's kind.
+     * The staleness bound: the longest a signal's value stays fresh without a
+     * new publication (ridl §9). `null` when [max] is absent, as in
+     * `@[200ms..]`.
+     *
+     * Under [TimingMode.Range] it is [max]. Under [TimingMode.StrictPeriodic]
+     * it is twice the period, so that a consumer tolerates one lost sample
+     * before it reports the value stale; the doubling saturates at the ends of
+     * the `Long` range. `max` is read whatever the member's kind.
      * `ridl_rt::contract::Timing::staleness_bound`.
      */
-    public fun stalenessBound(): Duration? = max
+    public fun stalenessBound(): Duration? {
+        val max = max ?: return null
+        if (mode != TimingMode.StrictPeriodic) return max
+        val period = max.micros
+        return Duration(
+            when {
+                period > Long.MAX_VALUE / 2 -> Long.MAX_VALUE
+                period < Long.MIN_VALUE / 2 -> Long.MIN_VALUE
+                else -> period * 2
+            },
+        )
+    }
 }
 
 /**
