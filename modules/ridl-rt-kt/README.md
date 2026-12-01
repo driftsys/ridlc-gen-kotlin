@@ -48,6 +48,10 @@ so that a consumer tolerates one lost sample. `Timing.stalenessBound` and
 `Freshness.of` follow it, and `FreshnessTest` is `freshness.rs` of
 `editor-v0.24.0`.
 
+ridl 0.24.0 adds `ridl.rt.attach` for component attach tables and port sources.
+`AttachTest` covers the tests in Rust's `attach.rs`; the generated binds are
+tested in the conformance module.
+
 ridl-rt 0.10 (driftsys/ridl#851, #887) replaces E11.19's `EncodedSizes`,
 `PayloadInfo.maxSize`, `Encoding.maxSize`, `Member.reservation` and `Unsized`
 with a size table per codec: `Sizes`, which a generated descriptor gives through
@@ -150,14 +154,17 @@ check compiled this module, `ridl-rt-kt-loopback`, `ridl-rt-kt-coroutines`,
 ## Where the code departs from Rust and docs/design.md
 
 - **Component attach types (ridl 0.24).** `PortSource<P>` takes a descriptor
-  object for `producer` rather than a Rust interface type parameter, and returns
-  `Result<P>` with a `Throwable` instead of a source-specific error type.
-  `CatalogUse.descriptor` is nullable because the plugin protocol does not
-  supply catalog descriptor bytes. `Component.CATALOGS` is an object property.
-  Kotlin cannot implement the same generic interface with multiple type
-  arguments, so `Provides` and `Requires` have no runtime types. The generated
-  component instead declares a separate bind method for each interface and
-  permitted role.
+  object for `producer` rather than a Rust interface type parameter. Both
+  `producer` and `consumer` return `Result<P>` with a `Throwable` instead of a
+  source-specific error type. This departs from design §3 (D-K3), which
+  specifies throwing errors. A raw bind forwards the source result, and a typed
+  bind maps a successful port to its face without changing the source failure,
+  so the caller can decide how to handle it. `CatalogUse.descriptor` is nullable
+  because the plugin protocol does not supply catalog descriptor bytes.
+  `Component.CATALOGS` is an object property. Kotlin cannot implement the same
+  generic interface with multiple type arguments, so `Provides` and `Requires`
+  have no runtime types. The generated component instead declares a separate
+  bind method for each interface and permitted role.
 - **The `debug` feature is an opt-in.** This departs from Rust, not from
   docs/design.md, which describes the opt-in. Kotlin has no compile-time
   features, so the four debug items are always in the class and `@DebugIdentity`

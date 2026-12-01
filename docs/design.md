@@ -168,6 +168,9 @@ without a second record. The table is the contract of the module:
 | `Payload<E: Encoding>`                                                                              | `interface Payload<T> { val maxSize: Int; fun encode(value: T, out: ByteBuffer): Int; fun verify(buf: ByteBuffer): View; fun decode(view: View): T }`                                       | one object per generated type per encoding, `<Type>Codec`, `<Type>Proto3Codec` or `<Type>PodbufCodec`, §4 |
 | `Encoding` with `FlatBuffers`, `Proto3`, `Podbuf`                                                   | `enum class Encoding(val tag: Int)` 1, 2, 3                                                                                                                                                 | the frame's tags; each has a codec, §4                                                                    |
 | `podbuf`: `Preamble`, `Region`, `Desc`, `ArrayDesc`, `tail_range`, `text`, `Writer`                 | `ridl.rt.podbuf`, the same items over a `ByteBuffer`, every load and store little-endian                                                                                                    | what a generated podbuf codec calls, §4                                                                   |
+| `ridl_rt::attach`: `Role`, `InterfaceUse`, `CatalogUse`, `PortSource`, `Component`                  | `ridl.rt.attach`, the same five items                                                                                                                                                       | See the [attach departures in the runtime README][attach-departures].                                     |
+
+[attach-departures]: ../modules/ridl-rt-kt/README.md#where-the-code-departs-from-rust-and-docsdesignmd
 
 **The ports.** Each port interface keeps `ridl-rt`'s method names and semantics,
 with two spellings changed for the JVM and recorded here so the Rust record

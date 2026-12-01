@@ -99,13 +99,17 @@ import kotlin.reflect.full.isSubclassOf
  * variants, fields and methods under their Kotlin spellings.
  *
  * The rows are transcribed from `crates/ridl-rt/src`, including the attach
- * types from ridl 0.24.0. Two Rust items have no row: `payload::Ref` and
+ * types from ridl 0.24.0. No row covers `payload::Ref` or
  * `payload::Encoded`, the borrow-checked proof that a value is decoded only
  * from checked bytes, whose guarantee [Payload] gives by taking the view
- * `verify` returned. Nor have the fixed-size buffer types, `Payload::Buffer`
- * and `BUFFER` and `Sizes`' `ClaimBuffer`, `EventBuffer`, `CLAIM_BUFFER` and
- * `EVENT_BUFFER`: a Kotlin caller allocates a `ByteBuffer` of the size the
- * row's `maxSize` or `maxBufferSize` states (`modules/ridl-rt-kt/README.md`).
+ * `verify` returned. The fixed-size buffer types also have no rows:
+ * `Payload::Buffer` and `BUFFER`, and `Sizes`' `ClaimBuffer`, `EventBuffer`,
+ * `CLAIM_BUFFER` and `EVENT_BUFFER`. A Kotlin caller uses the row's `maxSize` or
+ * `maxBufferSize` to allocate a `ByteBuffer` (`modules/ridl-rt-kt/README.md`).
+ * `attach::Provides`, `attach::Requires`, and the `Component` methods
+ * `provide`, `require`, `producer_port`, and `consumer_port` have no rows:
+ * the generated component objects declare named methods instead
+ * (`modules/ridlc-gen-kotlin/README.md`).
  */
 class CorrespondenceTest {
     private class Row(
