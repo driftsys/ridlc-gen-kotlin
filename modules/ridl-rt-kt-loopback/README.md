@@ -38,7 +38,11 @@ reading or registering a waiter. An occurrence expires when the store clock
 minus its envelope stamp is greater than the event member's `max`, even for a
 strict period. An event without timing or without a `max` does not expire. The
 next delivered sequence number can reveal the loss. `EventLifetimeTest` ports
-`crates/ridl-loopback/tests/event_lifetime.rs`.
+the thirteen cases of `crates/ridl-loopback/tests/event_lifetime.rs` and adds
+five Kotlin-only cases: the sequence tracker reports the loss, an occurrence can
+expire before a short read is retried, each source checks expiration on its own
+queue, the age saturates against the supplied clock, and the maximum time to
+live keeps an occurrence whose age saturates.
 
 ## Status
 

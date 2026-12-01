@@ -25,7 +25,10 @@ import ridl.rt.sample.Timestamp
 import ridl.rt.task.Waker
 import java.nio.ByteBuffer
 
-/** `crates/ridl-loopback/tests/event_lifetime.rs` at the pinned release. */
+/**
+ * `crates/ridl-loopback/tests/event_lifetime.rs` at the pinned release, plus
+ * five Kotlin-only cases that the loopback README lists.
+ */
 class EventLifetimeTest {
     private val catalog = CatalogRef("event-lifetime-test", CatalogHash(ByteArray(32) { 9 }))
     private val iface = InterfaceNo(3u)

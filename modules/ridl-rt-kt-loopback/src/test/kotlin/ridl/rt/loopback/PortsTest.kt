@@ -189,7 +189,7 @@ class PortsTest {
     }
 
     @Test
-    fun `advance on the system clock names the source`() {
+    fun `advance on a system clock throws`() {
         val rt = Loopback.withClock(catalog(), ClockSource.System)
         val failure = assertThrows<IllegalStateException> { rt.advance(Duration(1)) }
         assertTrue(failure.message.orEmpty().contains("the system clock"))
