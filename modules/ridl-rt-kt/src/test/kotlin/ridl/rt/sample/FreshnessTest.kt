@@ -69,7 +69,8 @@ class FreshnessTest {
     /** The doubled bound saturates instead of overflowing. */
     @Test
     fun `a huge strict period saturates`() {
-        val period = Timing(TimingMode.StrictPeriodic, Duration(Long.MAX_VALUE), Duration(Long.MAX_VALUE))
+        val duration = Duration(Long.MAX_VALUE / 2 + 1)
+        val period = Timing(TimingMode.StrictPeriodic, duration, duration)
         assertEquals(Freshness.Fresh, Freshness.of(stamped(0, 100u), Timestamp(Long.MAX_VALUE), period))
     }
 
