@@ -168,6 +168,9 @@ without a second record. The table is the contract of the module:
 | `Payload<E: Encoding>`                                                                              | `interface Payload<T> { val maxSize: Int; fun encode(value: T, out: ByteBuffer): Int; fun verify(buf: ByteBuffer): View; fun decode(view: View): T }`                                       | one object per generated type per encoding, `<Type>Codec`, `<Type>Proto3Codec` or `<Type>PodbufCodec`, §4 |
 | `Encoding` with `FlatBuffers`, `Proto3`, `Podbuf`                                                   | `enum class Encoding(val tag: Int)` 1, 2, 3                                                                                                                                                 | the frame's tags; each has a codec, §4                                                                    |
 | `podbuf`: `Preamble`, `Region`, `Desc`, `ArrayDesc`, `tail_range`, `text`, `Writer`                 | `ridl.rt.podbuf`, the same items over a `ByteBuffer`, every load and store little-endian                                                                                                    | what a generated podbuf codec calls, §4                                                                   |
+| `ridl_rt::attach`: `Role`, `InterfaceUse`, `CatalogUse`, `PortSource`, `Component`                  | `ridl.rt.attach`, the same five items                                                                                                                                                       | See the [attach departures in the runtime README][attach-departures].                                     |
+
+[attach-departures]: ../modules/ridl-rt-kt/README.md#where-the-code-departs-from-rust-and-docsdesignmd
 
 **The ports.** Each port interface keeps `ridl-rt`'s method names and semantics,
 with two spellings changed for the JVM and recorded here so the Rust record
@@ -326,6 +329,13 @@ of its system (RSDL-701), so the section carries every number the Rust module
 does. The Rust module is written from the system itself; a plugin request
 carries only the section, which is absent when the build selects no deployment,
 and the plugin then writes no file.
+
+**Component attach tables.** When descriptors are generated, the component's
+Pascal-case object in `Instances.kt` describes the interfaces it offers or
+requires in that package (#209). It uses `ridl.rt.attach` for catalog and
+interface rows and `PortSource`. The component object's named bind methods
+expose only the declared interfaces and roles. The plugin README records the
+differences from Rust's crate-wide tables and generic binds.
 
 ## 5. The face
 

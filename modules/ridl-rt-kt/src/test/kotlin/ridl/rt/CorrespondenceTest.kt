@@ -4,6 +4,11 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
+import ridl.rt.attach.CatalogUse
+import ridl.rt.attach.Component
+import ridl.rt.attach.InterfaceUse
+import ridl.rt.attach.PortSource
+import ridl.rt.attach.Role
 import ridl.rt.contract.CatalogHash
 import ridl.rt.contract.CatalogRef
 import ridl.rt.contract.Command
@@ -95,14 +100,18 @@ import kotlin.reflect.full.isSubclassOf
  * package that spells the Rust module, has the Rust name, and has the Rust
  * variants, fields and methods under their Kotlin spellings.
  *
- * The rows are transcribed from `crates/ridl-rt/src` of the pinned release,
- * ridl 0.20.0. Two Rust items have no row: `payload::Ref` and
+ * The rows are transcribed from `crates/ridl-rt/src`, including the attach
+ * types from ridl 0.24.0. No row covers `payload::Ref` or
  * `payload::Encoded`, the borrow-checked proof that a value is decoded only
  * from checked bytes, whose guarantee [Payload] gives by taking the view
- * `verify` returned. Nor have the fixed-size buffer types, `Payload::Buffer`
- * and `BUFFER` and `Sizes`' `ClaimBuffer`, `EventBuffer`, `CLAIM_BUFFER` and
- * `EVENT_BUFFER`: a Kotlin caller allocates a `ByteBuffer` of the size the
- * row's `maxSize` or `maxBufferSize` states (`modules/ridl-rt-kt/README.md`).
+ * `verify` returned. The fixed-size buffer types also have no rows:
+ * `Payload::Buffer` and `BUFFER`, and `Sizes`' `ClaimBuffer`, `EventBuffer`,
+ * `CLAIM_BUFFER` and `EVENT_BUFFER`. A Kotlin caller uses the row's `maxSize` or
+ * `maxBufferSize` to allocate a `ByteBuffer` (`modules/ridl-rt-kt/README.md`).
+ * `attach::Provides`, `attach::Requires`, and the `Component` methods
+ * `provide`, `require`, `producer_port`, and `consumer_port` have no rows:
+ * the generated component objects declare named methods instead
+ * (`modules/ridlc-gen-kotlin/README.md`).
  */
 class CorrespondenceTest {
     private class Row(
@@ -119,6 +128,12 @@ class CorrespondenceTest {
     )
 
     private val rows = listOf(
+        // attach (ridl 0.24.0)
+        Row("ridl_rt::attach::Role", Role::class, variants = listOf("Provided", "Required", "Both")),
+        Row("ridl_rt::attach::InterfaceUse", InterfaceUse::class, members = listOf("catalog", "number", "name", "members", "role", "of")),
+        Row("ridl_rt::attach::CatalogUse", CatalogUse::class, members = listOf("catalog", "descriptor", "interfaces")),
+        Row("ridl_rt::attach::PortSource", PortSource::class, members = listOf("producer", "consumer")),
+        Row("ridl_rt::attach::Component", Component::class, members = listOf("CATALOGS")),
         // contract
         Row("ridl_rt::contract::Ordinal", Ordinal::class),
         Row("ridl_rt::contract::InterfaceNo", InterfaceNo::class),

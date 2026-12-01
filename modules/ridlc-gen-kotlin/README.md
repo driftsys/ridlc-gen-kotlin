@@ -646,6 +646,45 @@ modules are. `Instances_.veh.adas.cruise.PRIMARY` is Rust's
 `instance-numbers` system with the pinned `ridl` and checks that the Kotlin
 constants compile and equal the Rust module's, under either deployment.
 
+With an encoding, `Instances.kt` also describes the interfaces a component
+offers or requires (#209). A Pascal-case object beside the constants
+(`Instances_.veh.adas.cruise.Cruise`) holds `CATALOGS`. Rows use the generated
+interface descriptors, including descriptors for inline services. Placements of
+the same component contribute to one table; the same interface in both roles has
+one `Both` row. The plugin matches rows to descriptors by catalog and interface
+identity. It uses deployment interface numbers only for ordering rows.
+
+`Instances.kt` imports every referenced type under a reserved alias. This
+prevents nested deployment names and instance constants from hiding descriptors,
+faces, or runtime types.
+
+Attach tables and binds require ridl 0.24.0 or later. The plugin treats a 0.24.0
+pre-release, such as `0.24.0-dev`, as an older host. With an encoding, an older
+host receives a warning and the plugin still emits the instance constants. If
+the host version is unknown, a placement with catalog mappings but no required
+interface entries triggers the same warning when an encoding is present.
+
+The object has `producerPort<Iface>` for each offered interface and
+`consumerPort<Iface>` for each required interface. A producer call sends the
+interface descriptor to `PortSource`; a consumer call sends its catalog
+reference. When the package has a publisher or a synchronous client,
+`provide<Iface>` and `require<Iface>` construct that face and preserve its port
+bounds. A bind for an undeclared role or interface is not generated. Callers use
+the raw helpers for serving providers and for constructing other faces, such as
+a suspending client.
+
+**Departures from Rust:** Each Kotlin package emits only the component rows and
+binds for descriptors in its model. Rust emits a single complete table per
+component, but the plugin receives one package per request and cannot resolve
+foreign descriptors, their generated Kotlin names or whether they were
+generated. A component that uses several packages has a separate marker in each
+contributing package. If a local interface has no generated descriptor, the
+package omits that component's marker; the plugin does not emit Rust's RSDL-808.
+`CatalogUse.descriptor` is `null` because the request carries catalog references
+and region metadata, not catalog descriptor bytes. Kotlin uses named methods in
+place of the Rust `Provides<I>` and `Requires<I>` bounds because a Kotlin object
+cannot implement either generic interface more than once.
+
 ### The names the plugin chooses
 
 A name the plugin chose never refuses a package (#16, driftsys/ridl's

@@ -83,6 +83,11 @@ deployment and under a second one selected with `--deployment`. With two
 deployments and none selected, ridl sends no deployment section and the plugin
 writes no file, and a corpus package with no system gets none.
 
+`AttachTest` (#209) builds `component-attach` with the pinned release. It
+compares the Kotlin table's rows to the Rust module for components that use
+declared and inline interfaces, compiles startup code using the typed binds, and
+verifies that binds for undeclared roles do not compile.
+
 The test of #134, `PodbufCodecTest`, holds the podbuf codec to the Rust podbuf
 codec of the pinned release in the same way, for every corpus package that
 selects podbuf: `kt-podbuf`, which selects it alone and reaches every form of

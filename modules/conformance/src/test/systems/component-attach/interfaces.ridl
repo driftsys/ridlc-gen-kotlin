@@ -1,0 +1,19 @@
+package demo.attach
+
+type Level : integer [0..100]
+
+interface Gauge {
+  signal reading : Level @10ms
+}
+
+interface GPS {
+  signal position : Level @10ms
+}
+
+service Instrument : Gauge, GPS
+
+service Telemetry {
+  signal reading : Level @10ms
+  event alert : Level @[100ms..1s]
+  command setLevel(level: Level) @[..1s]
+}

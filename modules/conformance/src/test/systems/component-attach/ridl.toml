@@ -1,0 +1,9 @@
+[package]
+name = "demo.attach"
+version = "1.0.0"
+
+[backend.kotlin]
+encodings = ["flatbuffers"]
+
+[backend.rust]
+encodings = ["flatbuffers"]
