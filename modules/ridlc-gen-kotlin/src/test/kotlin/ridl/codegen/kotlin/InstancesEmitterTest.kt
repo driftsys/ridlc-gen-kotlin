@@ -112,6 +112,7 @@ class InstancesEmitterTest {
         val offered = key("veh.adas", 9, "Drive")
         val both = key("veh.adas", 4, "Status")
         val other = key("veh.other", 4, "Status")
+        val foreignDrive = key("veh.other", 9, "Drive")
         val request = request(
             listOf(Placed("veh.adas.HTTPServer", "primary", 0), Placed("veh.adas.HTTPServer", "backup", 0)),
             "encodings" to "flatbuffers",
@@ -121,7 +122,7 @@ class InstancesEmitterTest {
         for (key in listOf(offered, both)) {
             request.modelBuilder.addInterfaces(named(key.name, key.number))
         }
-        request.deploymentBuilder.getInstancesBuilder(0).addOffers(offered).addOffers(both).addRequires(other)
+        request.deploymentBuilder.getInstancesBuilder(0).addOffers(offered).addOffers(both).addRequires(other).addRequires(foreignDrive)
         request.deploymentBuilder.getInstancesBuilder(1).addOffers(offered).addRequires(both)
         val response = Generator.generate(request.build())
         assertEquals(emptyList<String>(), response.diagnosticsList.map { it.message })
