@@ -121,11 +121,23 @@ public class Node internal constructor(
         public fun fromDescriptor(bytes: ByteArray, machine: String): Node = of(verified(bytes), machine, debug = false)
 
         /**
+         * As [fromDescriptor], with [clock] called once per catalog store to
+         * supply its clock source. `Node::from_descriptor_with_clock`.
+         */
+        public fun fromDescriptorWithClock(bytes: ByteArray, machine: String, clock: () -> ClockSource): Node =
+            of(verified(bytes), machine, debug = false, clock = clock)
+
+        /**
          * As [fromDescriptor], for a node that attaches debug twins and the
          * listener: `Node::from_descriptor` with the `debug` feature.
          */
         @DebugIdentity
         public fun debugFromDescriptor(bytes: ByteArray, machine: String): Node = of(verified(bytes), machine, debug = true)
+
+        /** As [fromDescriptorWithClock], for a node that attaches debug twins and the listener. */
+        @DebugIdentity
+        public fun debugFromDescriptorWithClock(bytes: ByteArray, machine: String, clock: () -> ClockSource): Node =
+            of(verified(bytes), machine, debug = true, clock = clock)
 
         private fun verified(bytes: ByteArray): Deployment = try {
             verifyDeployment(bytes)
@@ -134,7 +146,12 @@ public class Node internal constructor(
         }
 
         /** The node of [machine] in a verified [deployment]. */
-        internal fun of(deployment: Deployment, machine: String, debug: Boolean): Node {
+        internal fun of(
+            deployment: Deployment,
+            machine: String,
+            debug: Boolean,
+            clock: () -> ClockSource = { ClockSource.Manual },
+        ): Node {
             if (deployment.machines.none { it.name == machine }) throw NodeError.UnknownMachine
             val catalogs = deployment.catalogs.map { it.name to CatalogHash(it.hash) }
             val stores = HashMap<CatalogKey, Loopback>()
@@ -153,7 +170,7 @@ public class Node internal constructor(
                         found = true
                         val key = CatalogKey(CatalogRef(embedded, hash))
                         granted += key
-                        stores.getOrPut(key) { Loopback(CatalogRef(embedded, hash)) }
+                        stores.getOrPut(key) { Loopback.withClock(CatalogRef(embedded, hash), clock()) }
                     }
                     if (!found) throw NodeError.MissingCatalog
                 }

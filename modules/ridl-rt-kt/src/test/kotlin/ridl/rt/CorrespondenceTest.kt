@@ -53,6 +53,7 @@ import ridl.rt.port.Clock
 import ridl.rt.port.CoherentSignals
 import ridl.rt.port.Correlation
 import ridl.rt.port.Encoded
+import ridl.rt.port.EventRaiseAt
 import ridl.rt.port.EventSink
 import ridl.rt.port.EventSource
 import ridl.rt.port.FixedReader
@@ -296,6 +297,7 @@ class CorrespondenceTest {
         ),
         Row("ridl_rt::port::RawOccurrence", RawOccurrence::class, members = listOf("iface", "ord", "envelope", "trace", "len")),
         Row("ridl_rt::port::EventSink", EventSink::class, members = listOf("raise"), extends = listOf(Attached::class)),
+        Row("ridl_rt::port::EventRaiseAt", EventRaiseAt::class, members = listOf("raise_at"), extends = listOf(EventSink::class)),
         Row(
             "ridl_rt::port::Caller", Caller::class,
             members = listOf("command", "query", "ack", "reply", "forget"), extends = listOf(Attached::class),
@@ -331,7 +333,7 @@ class CorrespondenceTest {
         Row("ridl_rt::port::WriteError", WriteError::class, variants = listOf("TooLarge", "NotOwner", "Contract", "Detached")),
         Row(
             "ridl_rt::port::RaiseError", RaiseError::class,
-            variants = listOf("Busy", "TooLarge", "NotOwner", "Contract", "Detached"),
+            variants = listOf("Busy", "TooLarge", "NotOwner", "Contract", "InvalidStamp", "Detached"),
         ),
         Row("ridl_rt::port::SendError", SendError::class, variants = listOf("Busy", "TooLarge", "Contract", "Detached")),
         Row("ridl_rt::port::SubscribeError", SubscribeError::class, variants = listOf("Contract", "Detached")),

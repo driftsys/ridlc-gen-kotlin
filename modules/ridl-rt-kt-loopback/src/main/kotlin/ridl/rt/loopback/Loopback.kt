@@ -19,7 +19,7 @@ import ridl.rt.port.Clock
 import ridl.rt.port.CoherentSignals
 import ridl.rt.port.Correlation
 import ridl.rt.port.Encoded
-import ridl.rt.port.EventSink
+import ridl.rt.port.EventRaiseAt
 import ridl.rt.port.EventSource
 import ridl.rt.port.FixedReader
 import ridl.rt.port.Handler
@@ -48,7 +48,7 @@ public class Handles internal constructor(
     public val writer: WriterHandle,
     /** `EventSource` and `Wakeable`. */
     public val source: SourceHandle,
-    /** `EventSink` and `Wakeable`. */
+    /** `Clock`, `EventSink`, `EventRaiseAt` and `Wakeable`. */
     public val sink: SinkHandle,
     /** `Caller`, `Clock` and `Wakeable`. */
     public val caller: CallerHandle,
@@ -58,7 +58,7 @@ public class Handles internal constructor(
 
 /**
  * The in-process reference runtime: every port of `ridl-rt-kt` over one
- * in-memory store, and the aggregate handle that implements all fourteen port
+ * in-memory store, and the aggregate handle that implements the port
  * interfaces by delegating to the six role handles it holds. It is what a
  * generated `Client`, `Publisher` or `dispatch` is built over in a test.
  *
@@ -101,7 +101,7 @@ public class Loopback private constructor(
     override val catalog: CatalogRef,
     override val encoding: Encoding,
     private val store: Store,
-) : Encoded, Clock, SignalWriter, EventSource, EventSink, StreamCaller, StreamHandler, FixedReader, ScannableSignals,
+) : Encoded, Clock, SignalWriter, EventSource, EventRaiseAt, StreamCaller, StreamHandler, FixedReader, ScannableSignals,
     CoherentSignals, SignalWake, Wakeable {
     /**
      * A runtime over a new, empty store, whose ports carry [encoding]:
@@ -169,11 +169,12 @@ public class Loopback private constructor(
     public fun handler(): HandlerHandle = HandlerHandle(store, catalog, encoding)
 
     /**
-     * Advances the clock by [by]. The clock is a counter only this moves, so
-     * a round trip produces the same timestamps on every run; it saturates
-     * rather than overflowing.
+     * Advances the manual clock by [by]. Only this method moves the counter,
+     * so a round trip produces the same timestamps on every run. The counter
+     * saturates rather than overflowing.
      *
      * @throws IllegalArgumentException when [by] is negative.
+     * @throws IllegalStateException when the clock source is not [ClockSource.Manual].
      */
     public fun advance(by: Duration) {
         store.locked { advance(by) }
@@ -226,7 +227,7 @@ public class Loopback private constructor(
         store.locked { failNextSettle() }
     }
 
-    // The fourteen port implementations, each one a delegation.
+    // The port implementations, each one a delegation.
 
     override fun wakeOn(what: Interest, waker: Waker): Unit = when (what) {
         is Interest.Outcome, Interest.Slot, is Interest.Stream -> handles.caller.wakeOn(what, waker)
@@ -276,6 +277,9 @@ public class Loopback private constructor(
     override fun raise(iface: InterfaceNo, ord: Ordinal, bytes: ByteBuffer, trace: TraceContext?): Unit =
         handles.sink.raise(iface, ord, bytes, trace)
 
+    override fun raiseAt(iface: InterfaceNo, ord: Ordinal, bytes: ByteBuffer, trace: TraceContext?, stamp: Timestamp): Unit =
+        handles.sink.raiseAt(iface, ord, bytes, trace, stamp)
+
     override fun command(iface: InterfaceNo, ord: Ordinal, args: ByteBuffer, trace: TraceContext?): Correlation =
         handles.caller.command(iface, ord, args, trace)
 
@@ -315,6 +319,13 @@ public class Loopback private constructor(
     override fun settle(claim: ClaimId, outcome: Result<ByteBuffer>): Unit = handles.handler.settle(claim, outcome)
 
     public companion object {
+        /**
+         * A FlatBuffers runtime whose clock uses [clock]. Its time never
+         * decreases, even if the source moves backwards. `Loopback::with_clock`.
+         */
+        public fun withClock(catalog: CatalogRef, clock: ClockSource): Loopback =
+            Loopback(catalog, Encoding.FlatBuffers, Store(clock))
+
         /**
          * The number of calls the runtime holds at once: sent, and not yet
          * released by `Caller.forget` or by the close of the caller handle

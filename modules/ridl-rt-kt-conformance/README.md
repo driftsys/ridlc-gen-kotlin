@@ -23,6 +23,7 @@ a `@TestFactory`:
 @TestFactory fun scannable() = scannableSuite(MyFactory)
 @TestFactory fun coherent() = coherentSuite(MyFactory)
 @TestFactory fun signalWake() = signalWakeSuite(MyFactory)
+@TestFactory fun raiseAt() = raiseAtSuite(MyFactory)
 @TestFactory fun trace() = traceSuite(MyFactory)
 @TestFactory fun streams() = streamsSuite(MyFactory)
 @TestFactory fun claimForget() = claimForgetSuite(MyFactory)
@@ -49,9 +50,10 @@ tasks.test { useJUnitPlatform() }
 The suite's version follows `ridl-rt-kt`'s: a runtime takes the suite of the
 `ridl-rt-kt` it implements, because the suite's surface changes with the port
 contract. Run only the suites of the extensions the runtime implements,
-including `signalWakeSuite` only when it implements `SignalWake`, `traceSuite`
-only when it carries the trace context, and `claimForgetSuite` only when it
-overrides both `StreamHandler.claimForget` and `wakeOnClaimForget`.
+including `signalWakeSuite` only when it implements `SignalWake`, `raiseAtSuite`
+only when it implements `EventRaiseAt`, `traceSuite` only when it carries the
+trace context, and `claimForgetSuite` only when it overrides both
+`StreamHandler.claimForget` and `wakeOnClaimForget`.
 
 ## Status
 
@@ -160,8 +162,8 @@ does to a call no handler has claimed beyond giving its slot back, and the close
 of a handle.
 
 ridl 0.24.0: `SignalWakeContract`, run by `signalWakeSuite`, adds the five cases
-of the `signal_wake` arm, for a runtime that implements `SignalWake`: 128 cases
-in all.
+of the `signal_wake` arm. `RaiseAtContract`, run by `raiseAtSuite`, adds the
+seven cases of the `raise_at` arm. There are 135 cases in all.
 
 ## Where the code departs from the Rust crate and docs/design.md
 
@@ -199,6 +201,11 @@ in all.
   Kotlin waker calls back from another thread, which a runtime holding its
   monitor blocks, and gives up after a second. It counts only a wake on the
   thread that made the change, which Rust's thread-local probe checks.
+- **A refused future stamp is checked further.** Rust's
+  `a_stamp_later_than_now_is_refused` checks only that nothing is queued. The
+  Kotlin case then raises at `now()` and checks that the occurrence has sequence
+  1, so a runtime that draws a sequence number or records the stamp of a refused
+  raise fails it.
 - docs/design.md §6 lists no conformance suite for the runtime: this module is
   added by lane F (driftsys/ridl's `docs/wip/2026-09-25-lane-f-driver.md`, item
   K5).

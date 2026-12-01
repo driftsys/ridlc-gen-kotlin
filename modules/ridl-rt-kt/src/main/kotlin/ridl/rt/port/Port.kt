@@ -193,6 +193,25 @@ public interface EventSink : Attached {
 }
 
 /**
+ * Events, provider side, with a raise time given by the caller.
+ * `ridl_rt::port::EventRaiseAt`.
+ *
+ * A producer can queue an occurrence and send it later without replacing its
+ * original raise time. The sequence number, size limit, owner check, delivery
+ * and trace context are the same as for [EventSink.raise]. Plain `raise` uses
+ * the runtime's [Clock.now] as the stamp.
+ *
+ * A stamp after the runtime's current time, or before the stamp of the last
+ * occurrence raised on the same `(iface, ord)` in that runtime, throws
+ * [RaiseError.InvalidStamp]. This raises nothing and draws no sequence number.
+ * The first occurrence has no previous stamp, and equal stamps are accepted.
+ */
+public interface EventRaiseAt : EventSink {
+    /** Raises one occurrence as in [EventSink.raise], with [stamp] as its raise time. */
+    public fun raiseAt(iface: InterfaceNo, ord: Ordinal, bytes: ByteBuffer, trace: TraceContext?, stamp: Timestamp)
+}
+
+/**
  * Calls, consumer side. `ridl_rt::port::Caller`.
  *
  * The delivery contract of the trace context (ADR-0021 decision 21): a
@@ -771,7 +790,7 @@ public sealed class WriteError(message: String) : RidlError(message) {
     public data object Detached : WriteError("the runtime behind the port is gone")
 }
 
-/** An [EventSink.raise] that failed. `ridl_rt::port::RaiseError`. */
+/** An [EventSink.raise] or [EventRaiseAt.raiseAt] that failed. `ridl_rt::port::RaiseError`. */
 public sealed class RaiseError(message: String) : RidlError(message) {
     /** The runtime cannot accept an occurrence now. Retryable. */
     public data object Busy : RaiseError("the runtime cannot accept an occurrence now")
@@ -790,6 +809,9 @@ public sealed class RaiseError(message: String) : RidlError(message) {
 
     /** A contract error, such as an unknown interaction. */
     public data class Contract(public val contract: ridl.rt.error.Contract) : RaiseError(contract.message!!)
+
+    /** The stamp is after [Clock.now] or before the previous stamp on the same event. Nothing is raised. */
+    public data object InvalidStamp : RaiseError("the event stamp is outside the allowed range")
 
     /** The runtime behind the port is gone. */
     public data object Detached : RaiseError("the runtime behind the port is gone")

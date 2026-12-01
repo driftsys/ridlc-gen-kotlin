@@ -44,6 +44,7 @@ class SuiteTest {
         ScannableContract(Unused),
         CoherentContract(Unused),
         SignalWakeContract(Unused),
+        RaiseAtContract(Unused),
         WakeableContract(Unused),
         TraceContract(Unused),
         StreamsContract(Unused),
@@ -64,15 +65,16 @@ class SuiteTest {
     }
 
     @Test
-    fun `the eight suites hold 128 tests`() {
+    fun `the nine suites hold 135 tests`() {
         assertEquals(50, suite(Unused).size, "the base arm")
         assertEquals(5, scannableSuite(Unused).size, "the scannable arm")
         assertEquals(2, coherentSuite(Unused).size, "the coherent arm")
         assertEquals(5, signalWakeSuite(Unused).size, "the signal_wake arm")
+        assertEquals(7, raiseAtSuite(Unused).size, "the raise_at arm")
         assertEquals(8, wakeableSuite(Unused).size, "the wakeable arm")
         assertEquals(18, traceSuite(Unused).size, "the trace arm")
         assertEquals(33, streamsSuite(Unused).size, "the streams arm")
         assertEquals(7, claimForgetSuite(Unused).size, "the claim_forget arm")
-        assertTrue(contracts.sumOf { it.tests.size } == 128)
+        assertTrue(contracts.sumOf { it.tests.size } == 135)
     }
 }
