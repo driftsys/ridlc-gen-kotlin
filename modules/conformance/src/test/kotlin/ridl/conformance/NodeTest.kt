@@ -149,6 +149,25 @@ class NodeTest {
     }
 
     @Test
+    fun `attachment wakes a publish waker and cancels it`() {
+        val n = node()
+        val c = catalog(n, "alpha")
+        val a = n.attach(id(1), c)
+        val b = n.attach(id(3), c)
+        val woken = AtomicInteger()
+        val cancelled = AtomicInteger()
+        val wokenWaker = Waker { woken.incrementAndGet() }
+        val cancelledWaker = Waker { cancelled.incrementAndGet() }
+        a.wakeOnPublish(iface, wokenWaker)
+        a.wakeOnPublish(iface, cancelledWaker)
+        a.cancelPublishWake(iface, cancelledWaker)
+        b.set(iface, ord, bytes(1))
+        b.commit()
+        assertEquals(1, woken.get())
+        assertEquals(0, cancelled.get())
+    }
+
+    @Test
     fun `attachment wakes and delivers events claims and outcomes`() {
         val n = node()
         val c = catalog(n, "alpha")

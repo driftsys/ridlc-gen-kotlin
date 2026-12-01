@@ -22,6 +22,7 @@ a `@TestFactory`:
 @TestFactory fun ports() = suite(MyFactory)
 @TestFactory fun scannable() = scannableSuite(MyFactory)
 @TestFactory fun coherent() = coherentSuite(MyFactory)
+@TestFactory fun signalWake() = signalWakeSuite(MyFactory)
 @TestFactory fun trace() = traceSuite(MyFactory)
 @TestFactory fun streams() = streamsSuite(MyFactory)
 @TestFactory fun claimForget() = claimForgetSuite(MyFactory)
@@ -48,8 +49,9 @@ tasks.test { useJUnitPlatform() }
 The suite's version follows `ridl-rt-kt`'s: a runtime takes the suite of the
 `ridl-rt-kt` it implements, because the suite's surface changes with the port
 contract. Run only the suites of the extensions the runtime implements,
-`traceSuite` only when it carries the trace context, and `claimForgetSuite` only
-when it overrides both `StreamHandler.claimForget` and `wakeOnClaimForget`.
+including `signalWakeSuite` only when it implements `SignalWake`, `traceSuite`
+only when it carries the trace context, and `claimForgetSuite` only when it
+overrides both `StreamHandler.claimForget` and `wakeOnClaimForget`.
 
 ## Status
 
@@ -157,6 +159,10 @@ allows but does not require, which serving handlers a call wakes, what a forget
 does to a call no handler has claimed beyond giving its slot back, and the close
 of a handle.
 
+ridl 0.24.0: `SignalWakeContract`, run by `signalWakeSuite`, adds the five cases
+of the `signal_wake` arm, for a runtime that implements `SignalWake`: 128 cases
+in all.
+
 ## Where the code departs from the Rust crate and docs/design.md
 
 - **Published.** `crates/ridl-rt-conformance` is not published: a Rust runtime
@@ -165,10 +171,10 @@ of a handle.
   repository.
 
 - **Dynamic tests, not a macro.** `suite!(F; scannable, coherent)` writes one
-  `#[test]` per function; here `suite`, `scannableSuite` and `coherentSuite`
-  return one JUnit `DynamicTest` per test method, named after it. A runtime that
-  omits a signal extension does not call that extension's suite, where Rust
-  leaves its arm out of the macro.
+  `#[test]` per function; here `suite`, `scannableSuite`, `coherentSuite` and
+  `signalWakeSuite` return one JUnit `DynamicTest` per test method, named after
+  it. A runtime that omits a signal extension does not call that extension's
+  suite, where Rust leaves its arm out of the macro.
 - **The trace arm is one contract.** Rust keeps the `trace` arm's cases in
   `calls.rs` and `events.rs`; here they are `TraceContract`, in the order of the
   arm, because each Kotlin contract class is one arm's.

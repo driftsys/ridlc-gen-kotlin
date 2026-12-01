@@ -67,8 +67,15 @@ reports none, and keeps the behavior above.
 
 `SignalState<T>` is a signal as a shared `StateFlow` of its samples (#76), what
 a generated `<signal>` property of an async client returns; a client keeps its
-states in one `SignalStates`, one per signal and period. The runtime has no
-wake-up for a signal change, so a state polls the port, on these rules:
+states in one `SignalStates`, one per signal and period.
+
+`SignalState` keeps polling even when the port implements `SignalWake` (#211).
+Publication wakes do not report a transition to stale when no new commit occurs,
+and they do not follow the requested sampling period. `SignalWake` may later
+serve as an optional publication trigger if it preserves the sampling cadence
+and timed freshness checks. Ports without the extension would still use polling.
+
+A state polls the port on these rules:
 
 - **The period** is `effectivePeriod(timing, desired, quantum)`: the signal's
   rate floor rounded up to the 10 ms quantum and capped at its `max` rounded

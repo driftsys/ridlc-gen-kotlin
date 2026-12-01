@@ -1131,6 +1131,13 @@ class WakeableTest {
         second.serve(iface, listOf(other))
 
         lockProbe(rt).let { (w, d) -> source.wakeOn(Interest.Event(iface), w); sink.raise(iface, ord, bytes(1), null); assertReleased(d, "a raise") }
+        val writer = rt.writer()
+        lockProbe(rt).let { (w, d) ->
+            rt.reader().wakeOnPublish(iface, w)
+            writer.set(iface, ord, bytes(1))
+            writer.commit()
+            assertReleased(d, "a commit with a publish waker")
+        }
         lockProbe(rt).let { (w, d) -> source.wakeOn(Interest.Event(iface), w); assertReleased(d, "a registration whose key already holds") }
         lockProbe(rt).let { (w, d) -> first.wakeOn(Interest.Claim(iface), w); caller.command(iface, ord, bytes(1), null); assertReleased(d, "a command") }
 

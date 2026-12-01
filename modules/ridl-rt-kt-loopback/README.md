@@ -22,12 +22,21 @@ other factories add; `attach()` adds a second aggregate on the same store.
 
 Stage K1c. The port contract tests any runtime can run are the suite of
 [`ridl-rt-kt-conformance`](../ridl-rt-kt-conformance/README.md), which
-`ConformanceTest` runs over this runtime, all 123 (driftsys/ridlc-gen-kotlin#8),
-the opt-in claim-forget arm included, because the loopback overrides both
-claim-forget methods (driftsys/ridlc-gen-kotlin#167). `PortsTest` is what stays
-in `crates/ridl-loopback/tests/ports.rs` on ridl `main`, the tests only this
+`ConformanceTest` runs over this runtime, all 128, the opt-in claim-forget arm
+included, because the loopback overrides both claim-forget methods
+(driftsys/ridlc-gen-kotlin#167). `PortsTest` is what stays in
+`crates/ridl-loopback/tests/ports.rs` on ridl `main`, the tests only this
 runtime can express, each for the reason that file gives, plus the JVM-specific
 tests below.
+
+ridl 0.24.0 adds `SignalWake` to `ReaderHandle`, `Loopback` and `Attachment`.
+The store keeps one registration per task per interface. A commit removes the
+registrations for the interfaces it publishes and wakes them after releasing the
+store monitor. `SignalWakeTest` ports
+`crates/ridl-loopback/tests/signal_wake.rs` and checks stored counts where Rust
+checks `Arc` counts. It adds a JVM-only throwing callback case, a regression
+test for a payload check that throws, and a test that a callback sees the whole
+publication.
 
 driftsys/ridlc-gen-kotlin#5 adds the `Wakeable` of ridl `main` (story E11.16, as
 c2543c2 left it). Every handle is `Wakeable`, and stores one waker per kind of
@@ -113,6 +122,10 @@ itself and `missing_embedded_catalog_is_refused`, whose descriptor no
 
 ## Where the code departs from the Rust loopback
 
+- **Publish wake callbacks can throw.** A signal commit completes publication
+  before invoking callbacks. It attempts every callback, then rethrows the first
+  callback failure with later failures suppressed. A callback failure does not
+  roll back publication.
 - **Threading.** The Rust handles are `Send`, and the reader is also `Sync`,
   proved at compile time. Here every store access is under one monitor, so the
   reader handle is safe from any thread; the other five hold unsynchronized
@@ -128,12 +141,17 @@ itself and `missing_embedded_catalog_is_refused`, whose descriptor no
 - **`Attachment` is `AutoCloseable`.** `close()` is the Rust drop: it closes the
   attachment's handles, which returns its handler's claims and wakes another
   serving handler, then releases the identity, so a waker woken by that close
-  still sees it reserved. If a waker throws during `close()`, the remaining
-  steps still run and the identity is still released; `close()` then throws the
-  first exception. A second `close()` does nothing. Every port access after
-  `close()` throws `IllegalStateException`, including a listener's otherwise
-  inert operations. Rust prevents access after drop through ownership; Kotlin
-  checks it at runtime. `Node` itself has no `close()` method.
+  still sees it reserved. Unlike Rust drop, it also removes the attachment's
+  pending publish wake registrations before closing the other handles.
+  `cancelPublishWake` throws after `close()`, so a consumer could not cancel a
+  registration otherwise. A registration of the same waker by another handle
+  remains. A callback already taken by a concurrent commit may run after
+  `close()` returns. If a waker throws during `close()`, the remaining steps
+  still run and the identity is still released; `close()` then throws the first
+  exception. A second `close()` does nothing. Every port access after `close()`
+  throws `IllegalStateException`, including a listener's otherwise inert
+  operations. Rust prevents access after drop through ownership; Kotlin checks
+  it at runtime. `Node` itself has no `close()` method.
 - **`NodeError` and `AttachError` extend `RuntimeException`**, not `RidlError`,
   whose constructor is internal to `ridl-rt-kt`. Like `RidlError`, they capture
   no stack trace.

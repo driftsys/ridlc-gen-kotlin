@@ -53,6 +53,12 @@ for the `Timing` and `Member` accessors: they read `min` and `max`, they give no
 staleness bound to a member with no timing, and they double the bound of a
 strict period.
 
+ridl 0.24.0 adds `port::SignalWake`, an optional `SignalReader` extension that
+wakes registered tasks once after the next signal publication on an interface.
+Cancellation only removes registrations still in the port. A callback already
+taken by a concurrent commit may run after `cancelPublishWake` or a loopback
+attachment's `close()` returns.
+
 ridl-rt 0.10 (driftsys/ridl#851, #887) replaces E11.19's `EncodedSizes`,
 `PayloadInfo.maxSize`, `Encoding.maxSize`, `Member.reservation` and `Unsized`
 with a size table per codec: `Sizes`, which a generated descriptor gives through
