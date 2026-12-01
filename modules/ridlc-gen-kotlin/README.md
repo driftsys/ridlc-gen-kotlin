@@ -49,7 +49,7 @@ release in `modules/conformance/ridl-release`. It refuses a model from an older
 ridl that carries only the deprecated pattern fields; it does not interpret
 those fields as match clauses.
 
-The plugin leaves two parts of ridl's schema unread (#31). Of the request's
+The plugin leaves three parts of ridl's schema unread (#31). Of the request's
 deployment section (`CodegenRequest.deployment`), it reads only what
 `Instances.kt` needs (#137): the system and deployment names, and each
 instance's component, name, number and provisional mark. The regions, the
@@ -64,7 +64,9 @@ its declaration or its call. A call's is the proto3 or podbuf state of its
 `request_sizes` or `reply_sizes`, which gives the `maxSize` of the call's tuple
 codec (`tupleBounds`). Those states and `Payload.sizes` also skip an interface
 whose payload has no finite bound in that encoding, below. The conformance
-module holds every table to the Rust backend's (`FaceSizesTest`).
+module holds every table to the Rust backend's (`FaceSizesTest`). The model's
+`Service.declared` is not read either, so a service's inline shape gets no face
+(see `Faces.kt` below).
 
 ## Generated code on Android
 
@@ -387,6 +389,12 @@ and `serve` and `serveAsync`; one descriptor object per interaction,
 `init`; the clients, bound to exactly the ports their kinds need (RA-19) and to
 `Encoded`; `<Iface>Publisher<W>`; and `<Iface>Provider`. `dispatch` settles as
 the Rust one does, a command before its provider method runs and a query after.
+
+A service's inline shape gets no face. Since ridl 0.24 (driftsys/ridl#1487) the
+Rust backend treats an inline shape as it treats a declared interface: under the
+same rules, it emits the descriptor, the member descriptors, the size tables and
+the face, named by `Service.declared`. This plugin does not read
+`Service.declared` yet, and skips an interface with no declared name.
 
 Since ridl 0.10 (driftsys/ridl#887) a face reads its encoding from its port:
 each binding checks the port's `encoding` beside its catalog, and the claim and

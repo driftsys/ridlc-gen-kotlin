@@ -96,6 +96,9 @@ message Instance {
   // True when the number is provisional: the instance has no live entry in
   // the root `instances.lock`.
   bool provisional = 9;
+  // The interfaces the instance's component requires, one key per interface.
+  // `maps` lists the catalogs of these interfaces.
+  repeated InterfaceKey requires = 10;
 }
 
 // A backend key as declared (rsdl §5): `namespace.key`, a flag or a value,

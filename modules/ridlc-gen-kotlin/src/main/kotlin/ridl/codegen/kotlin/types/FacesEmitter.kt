@@ -254,7 +254,8 @@ class FacesEmitter internal constructor(
         }
         var faced = 0
         for (iface in model.interfacesList) {
-            // A service's inline shape has no declared name to spell, as in the Rust face.
+            // A service's inline shape has no declared name to spell; the Rust
+            // backend faces it from ridl 0.24 (README, `Faces.kt`).
             if (!iface.hasDeclared()) continue
             val types = mutableListOf<TypeSpec>()
             val own = mutableListOf<Claim>()
