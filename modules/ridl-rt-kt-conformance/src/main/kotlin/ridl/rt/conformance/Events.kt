@@ -76,7 +76,7 @@ public class EventsContract<R>(factory: Factory<R>) : Contract<R>(factory)
         assertEquals(1, checkNotNull(second.next(out(8))).len, "and does not consume the second source's")
     }
 
-    /** `ReadError.Short` does not consume the occurrence: the next call returns the same one. */
+    /** `ReadError.Short` leaves the occurrence for the next call when it has not expired. */
     public fun `a short buffer leaves the occurrence for the next call`() {
         val rt = runtime()
         rt.subscribe(IFACE, listOf(ORD))

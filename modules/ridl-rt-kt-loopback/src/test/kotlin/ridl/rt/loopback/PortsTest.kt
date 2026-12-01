@@ -36,6 +36,7 @@ import ridl.rt.sample.Freshness
 import ridl.rt.sample.Provenance
 import ridl.rt.sample.Timestamp
 import ridl.rt.task.Waker
+import ridl.rt.trace.TraceContext
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -98,23 +99,64 @@ class PortsTest {
     }
 
     @Test
-    fun `envelopes use the supplied clock without stepping back`() {
-        var micros = 1_000L
+    fun `a clock source that steps back never moves now back`() {
+        val readings = longArrayOf(9_000, 8_000, 9_500)
+        var index = 0
         val clock = object : Clock {
-            override fun now() = Timestamp(micros)
+            override fun now() = Timestamp(readings[(index++).coerceAtMost(readings.lastIndex)])
         }
         val rt = Loopback.withClock(catalog(), ClockSource.Supplied(clock))
+        assertEquals(listOf(Timestamp(9_000), Timestamp(9_000), Timestamp(9_500)), List(3) { rt.now() })
+    }
+
+    @Test
+    fun `envelope stamps do not step back with a supplied clock`() {
+        // Each raise reads once for the stamp and once to check it against now.
+        val readings = longArrayOf(9_000, 9_000, 8_000, 8_000, 9_500, 9_500)
+        var index = 0
+        val clock = object : Clock {
+            override fun now() = Timestamp(readings[(index++).coerceAtMost(readings.lastIndex)])
+        }
+        val rt = Loopback.withClock(catalog(), ClockSource.Supplied(clock))
+        rt.subscribe(iface, listOf(ord))
+        for (tag in 1..3) rt.raise(iface, ord, bytes(tag), null)
+        val out = out(8)
+        val stamps = buildList {
+            while (true) {
+                out.clear()
+                val occurrence = rt.next(out) ?: break
+                add(occurrence.envelope.stamp)
+            }
+        }
+        assertEquals(listOf(Timestamp(9_000), Timestamp(9_000), Timestamp(9_500)), stamps)
+    }
+
+    @Test
+    fun `raise at compares the stamp with the supplied clock`() {
+        val rt = Loopback.withClock(catalog(), ClockSource.Supplied(object : Clock {
+            override fun now() = Timestamp(5_000)
+        }))
         val sink = rt.sink()
         rt.subscribe(iface, listOf(ord))
-        assertEquals(Timestamp(1_000), sink.now())
-
-        micros = 900
-        sink.raise(iface, ord, bytes(1), null)
-        assertEquals(Timestamp(1_000), rt.next(out(8))!!.envelope.stamp)
-        micros = 1_100
-        sink.raiseAt(iface, ord, bytes(2), null, Timestamp(1_100))
-        assertEquals(Timestamp(1_100), rt.next(out(8))!!.envelope.stamp)
+        sink.raiseAt(iface, ord, bytes(1), null, Timestamp(5_000))
+        assertEquals(RaiseError.InvalidStamp, assertThrows<RaiseError> {
+            sink.raiseAt(iface, ord, bytes(2), null, Timestamp(5_001))
+        })
+        assertEquals(Timestamp(5_000), rt.next(out(8))!!.envelope.stamp)
+        assertEquals(Timestamp(5_000), sink.now())
         assertThrows<IllegalStateException> { rt.advance(Duration(1)) }
+    }
+
+    @Test
+    fun `a call is stamped with the supplied clock`() {
+        val rt = Loopback.withClock(catalog(), ClockSource.Supplied(object : Clock {
+            override fun now() = Timestamp(5_000)
+        }))
+        rt.handler().use { handler ->
+            handler.serve(iface, listOf(ord))
+            rt.command(iface, ord, bytes(1), null)
+            assertEquals(Timestamp(5_000), handler.nextClaim(out(8))!!.envelope.stamp)
+        }
     }
 
     @Test
@@ -144,7 +186,22 @@ class PortsTest {
         val stamp = rt.now().micros - TAI_MINUS_UTC.micros
         val end = System.currentTimeMillis() * 1_000 + 999
         assertTrue(stamp in start..end)
-        assertThrows<IllegalStateException> { rt.advance(Duration(1)) }
+    }
+
+    @Test
+    fun `advance on a system clock throws`() {
+        val rt = Loopback.withClock(catalog(), ClockSource.System)
+        val failure = assertThrows<IllegalStateException> { rt.advance(Duration(1)) }
+        assertTrue(failure.message.orEmpty().contains("the system clock"))
+    }
+
+    @Test
+    fun `advance on a supplied clock names the source`() {
+        val rt = Loopback.withClock(catalog(), ClockSource.Supplied(object : Clock {
+            override fun now() = Timestamp(0)
+        }))
+        val failure = assertThrows<IllegalStateException> { rt.advance(Duration(1)) }
+        assertTrue(failure.message.orEmpty().contains("a supplied clock"))
     }
 
     @Test
@@ -158,6 +215,10 @@ class PortsTest {
         first.raiseAt(iface, ord, bytes(1), null, Timestamp(500))
         assertEquals(
             RaiseError.InvalidStamp,
+            assertThrows<RaiseError> { second.raiseAt(iface, ord, bytes(1, 2), null, Timestamp(1_001)) },
+        )
+        assertEquals(
+            RaiseError.InvalidStamp,
             assertThrows<RaiseError> { second.raiseAt(iface, ord, bytes(1, 2), null, Timestamp(400)) },
         )
         assertEquals(
@@ -168,6 +229,18 @@ class PortsTest {
         assertEquals(Timestamp(500), rt.next(out(8))!!.envelope.stamp)
         assertEquals(Timestamp(600), rt.next(out(8))!!.envelope.stamp)
         assertNull(rt.next(out(8)))
+    }
+
+    @Test
+    fun `raise at on the sink handle carries the trace context`() {
+        val rt = runtime()
+        val trace = TraceContext(ByteArray(16) { 7 }, ByteArray(8) { 3 }, 1u)
+        rt.advance(Duration(1_000))
+        rt.subscribe(iface, listOf(ord))
+        rt.sink().raiseAt(iface, ord, bytes(1), trace, Timestamp(900))
+        val occurrence = rt.next(out(8))!!
+        assertEquals(Timestamp(900), occurrence.envelope.stamp)
+        assertEquals(trace, occurrence.trace)
     }
 
     @Test

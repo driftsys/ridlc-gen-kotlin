@@ -1,6 +1,7 @@
 package ridl.rt.loopback
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import ridl.rt.contract.CatalogHash
 import ridl.rt.contract.CatalogRef
@@ -69,6 +70,15 @@ class FreshnessTest {
         assertEquals(Freshness.Fresh, rt.freshness(strict))
         rt.advance(Duration(1))
         assertEquals(Freshness.Stale(Duration(1)), rt.freshness(strict))
+    }
+
+    @Test
+    fun `a system clock loopback ages a signal in real time`() {
+        val rt = Loopback.withClock(catalog, ClockSource.System)
+        rt.register(timed)
+        rt.publish(strict)
+        Thread.sleep(30)
+        assertTrue(rt.freshness(strict) is Freshness.Stale)
     }
 
     @Test

@@ -155,8 +155,17 @@ public interface EventSource : Attached {
 
     /**
      * Copies the next occurrence into [out] from its position. `null` when no
-     * occurrence is waiting. [ReadError.Short] does not consume the
-     * occurrence: the next call returns the same one.
+     * occurrence is waiting.
+     *
+     * Occurrences come in order, and a gap in `seq` is a loss (ridl §3.1).
+     * An occurrence older than its time to live is discarded (ridl §5.2).
+     * `ridl-rt-kt-loopback` applies this rule inside `next`: it drops occurrences
+     * older than their member's `max` and returns the next live occurrence, if
+     * any, so the consumer can see a drop as a gap in `seq`.
+     *
+     * [ReadError.Short] does not consume the occurrence: the next call
+     * returns the same one, unless a runtime that applies the time to live
+     * finds it expired in between.
      */
     public fun next(out: ByteBuffer): RawOccurrence?
 }

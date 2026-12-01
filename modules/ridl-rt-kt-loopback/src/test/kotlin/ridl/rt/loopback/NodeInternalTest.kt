@@ -2,6 +2,7 @@ package ridl.rt.loopback
 
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -113,6 +114,10 @@ class NodeInternalTest {
             })
         }
 
+        fun advance(by: Long) {
+            micros += by
+        }
+
         fun agedReads(
             number: Int,
             age: Long,
@@ -122,7 +127,7 @@ class NodeInternalTest {
             val iface = InterfaceNo(number.toUInt())
             for (ord in ordinals) port.set(iface, Ordinal(ord.toUInt()), ByteBuffer.wrap(byteArrayOf(1)))
             port.commit()
-            micros += age
+            advance(age)
             ordinals.map { port.read(iface, Ordinal(it.toUInt()), ByteBuffer.allocate(4)).freshness }
         }
     }
@@ -180,6 +185,36 @@ class NodeInternalTest {
         val event = member(2, "100000", "100000", TimingMode.StrictPeriodic, Kind.Event)
         val timed = mapped(iface(7, member(1, "100000"), event))
         assertEquals(listOf(stale(50_000)), timed.agedReads(7, 150_000, 1))
+    }
+
+    @Test
+    fun `a node store drops an event past the max of its descriptor timing`() {
+        val number = InterfaceNo(7u)
+        val limited = Ordinal(1u)
+        val untimed = Ordinal(2u)
+        val timed = mapped(
+            iface(
+                7,
+                member(1, "100000", kind = Kind.Event),
+                Member("m2", 2, Kind.Event, emptyList(), null, null, null),
+            ),
+        )
+        timed.node.attach(id(1), timed.node.catalogs().single()).use { port ->
+            port.subscribe(number, listOf(limited, untimed))
+            port.raise(number, limited, bytes(1), null)
+            port.raise(number, untimed, bytes(2), null)
+            timed.advance(100_000)
+            val out = ByteBuffer.allocate(4)
+            assertEquals(limited, port.next(out)!!.ord)
+            assertEquals(1.toByte(), out.get(0))
+
+            timed.advance(1)
+            port.raise(number, limited, bytes(3), null)
+            timed.advance(100_001)
+            assertEquals(untimed, port.next(out)!!.ord)
+            assertEquals(2.toByte(), out.get(1))
+            assertNull(port.next(out))
+        }
     }
 
     @Test
