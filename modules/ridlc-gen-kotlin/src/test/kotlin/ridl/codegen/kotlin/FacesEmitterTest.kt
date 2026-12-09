@@ -812,6 +812,36 @@ class FacesEmitterTest {
     }
 
     @Test
+    fun `serveAsync links to serve only where serve is emitted`() {
+        val withServe = checkNotNull(FacesEmitter(everyKind(), options).emit().text)
+        assertTrue("as [serve] does" in withServe, withServe)
+        val model = everyKind().toBuilder()
+        val interaction = model.getInterfacesBuilder(0).getSlotsBuilder(3).interactionBuilder
+        interaction.queryBuilder.clearReplyPayload().setReply(
+            Reply.newBuilder().setValue(Type.newBuilder().setStream(StreamType.newBuilder().setNamed(level))),
+        )
+        interaction.addStreams(StreamShape.newBuilder().setNo(0).setForm(StreamForm.STREAM_FORM_ELEMENTS).setElement(level))
+        val streamed = checkNotNull(FacesEmitter(model.build(), options).emit().text)
+        assertTrue("It never returns normally" in streamed, streamed)
+        assertFalse("[serve]" in streamed, streamed)
+    }
+
+    @Test
+    fun `a signal named like a parameterless Any method refuses the package`() {
+        for ((declared, camel) in listOf("hash_code" to "HashCode", "to_string" to "ToString")) {
+            val iface = Interface.newBuilder().setDeclared(spelled("Gauge")).setNumber(1).addSlots(slot(1, declared, camel, signal = true))
+            val method = camel.replaceFirstChar(Char::lowercaseChar)
+            assertEquals(
+                listOf(
+                    "$PLUGIN: signal `$declared` of interface `kt.demo.Gauge` is generated as a client method with the signature of " +
+                        "`Any.$method()`, which the consumer's Kotlin build rejects; rename it",
+                ),
+                refusals("Level", iface = iface),
+            )
+        }
+    }
+
+    @Test
     fun `an interface with a named payload not bounded under proto3 is skipped with a warning`() {
         val p3 = Options("kt.demo", listOf(WireEncoding.Proto3))
         val declared = Interface.newBuilder().setDeclared(spelled("Drive")).setNumber(1).addSlots(command(1, "set", "Set"))
